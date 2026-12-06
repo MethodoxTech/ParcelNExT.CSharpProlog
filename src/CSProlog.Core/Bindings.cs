@@ -5,12 +5,12 @@ namespace CSProlog;
 /// </summary>
 internal sealed class Bindings(PrologEngine engine)
 {
-    private readonly Dictionary<Var, Term> values = [with(ReferenceEqualityComparer.Instance)];
+    private readonly Dictionary<Var, Term> values = new(ReferenceEqualityComparer.Instance);
     // A binding, or an entry of the variable order. Both are undone on backtracking.
     private readonly List<(Var Variable, bool IsOrder)> trail = [];
     private readonly Stack<(Term Left, Term Right)> pending = [];
     private readonly Stack<Term> occursPending = [];
-    private readonly Dictionary<Var, long> variableOrder = [with(ReferenceEqualityComparer.Instance)];
+    private readonly Dictionary<Var, long> variableOrder = new(ReferenceEqualityComparer.Instance);
 
     public int Mark => this.trail.Count;
 

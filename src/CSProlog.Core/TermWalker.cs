@@ -57,7 +57,7 @@ internal static class TermWalker
     // "resolve" follows bindings at each node; "mapVar" gives the final term for an unbound variable.
     // A cyclic term, made by X = f(X), throws type_error(acyclic_term) instead of looping forever.
     public static Term Map(Term term, Func<Term, Term> resolve, Func<Var, Term> mapVar)
-        => Map(term, resolve, mapVar, [with(ReferenceEqualityComparer.Instance)]);
+        => Map(term, resolve, mapVar, new HashSet<Var>(ReferenceEqualityComparer.Instance));
 
     private static Term Map(Term term, Func<Term, Term> resolve, Func<Var, Term> mapVar, HashSet<Var> expanding)
     {

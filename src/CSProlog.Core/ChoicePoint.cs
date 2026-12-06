@@ -5,7 +5,7 @@ namespace CSProlog;
 /// <summary>
 /// A point that backtracking can go back to.
 /// </summary>
-internal closed class ChoicePoint(int mark, Goal? continuation)
+internal abstract class ChoicePoint(int mark, Goal? continuation)
 {
     public int Mark { get; } = mark;
 

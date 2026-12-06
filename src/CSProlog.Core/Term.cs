@@ -3,8 +3,11 @@ namespace CSProlog;
 /// <summary>
 /// The base class of all Prolog terms.
 /// </summary>
-public closed class Term : IEquatable<Term>
+public abstract class Term : IEquatable<Term>
 {
+    // Parcel NExT fork: stands in for the C# 15 closed modifier, so no other assembly can derive from Term.
+    private protected Term() { }
+
     /// <summary>
     /// Builds a Prolog list that holds the given items, or the empty list atom <c>[]</c> when there are no items.
     /// </summary>

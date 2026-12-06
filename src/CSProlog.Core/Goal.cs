@@ -3,7 +3,7 @@ namespace CSProlog;
 /// <summary>
 /// One step of work for the machine, linked to the steps that follow it.
 /// </summary>
-internal closed class Goal(Goal? next)
+internal abstract class Goal(Goal? next)
 {
     public Goal? Next { get; } = next;
 }

@@ -37,7 +37,7 @@ internal readonly struct Number
         _ => throw new ArgumentException("Not a number.", nameof(number)),
     };
 
-    public double ToDouble() => this.IsFloat ? this.Float : Of((double)this.Integer).Float;
+    public double ToDouble() => this.IsFloat ? this.Float : Of(DotNet10.ToDouble(this.Integer)).Float;
 
     public Term ToTerm() => this.IsFloat ? new Float(this.Float) : new Integer(this.Integer);
 
@@ -177,7 +177,7 @@ internal static class Arithmetic
         var (dividend, divisor) = (BigInteger.Abs(x.Integer), BigInteger.Abs(y.Integer));
         var shift = (int)(divisor.GetBitLength() - dividend.GetBitLength() + 64);
         var quotient = shift >= 0 ? (dividend << shift) / divisor : dividend / (divisor << -shift);
-        var value = Math.ScaleB((double)quotient, -shift);
+        var value = Math.ScaleB(DotNet10.ToDouble(quotient), -shift);
         return Number.Of(x.Integer.Sign * y.Integer.Sign < 0 ? -value : value);
     }
 

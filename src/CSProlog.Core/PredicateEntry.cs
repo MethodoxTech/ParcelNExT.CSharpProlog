@@ -5,7 +5,7 @@ namespace CSProlog;
 /// <summary>
 /// What the engine knows about one predicate.
 /// </summary>
-internal closed class PredicateEntry
+internal abstract class PredicateEntry
 {
     // A library predicate, such as append/3, is replaced when user code adds its own clauses for it.
     public bool IsLibrary { get; init; }

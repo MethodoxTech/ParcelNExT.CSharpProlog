@@ -21,10 +21,10 @@ internal readonly record struct WriteOptions(bool Quoted, bool IgnoreOps, bool N
 /// </summary>
 internal sealed class TermWriter(OperatorTable operators, WriteOptions options, IReadOnlyDictionary<Var, string>? variableNames = null, Func<Term, Term>? resolve = null)
 {
-    private readonly Dictionary<Var, string> generatedNames = [with(ReferenceEqualityComparer.Instance)];
+    private readonly Dictionary<Var, string> generatedNames = new(ReferenceEqualityComparer.Instance);
 
     // The bound variables on the way from the top to the term being written. Meeting one again means the term is cyclic.
-    private readonly HashSet<Var> expanding = [with(ReferenceEqualityComparer.Instance)];
+    private readonly HashSet<Var> expanding = new(ReferenceEqualityComparer.Instance);
     private StringBuilder builder = new();
 
     // Set after a prefix "-" or "+", so that a number that follows gets a space and is not read as a negative number.
