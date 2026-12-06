@@ -1,0 +1,207 @@
+@page "/"
+@inject NavigationManager Navigation
+
+<PageTitle>C#Prolog - A Prolog interpreter for .NET</PageTitle>
+
+<section class="hero">
+    <div class="container">
+        <div class="hero-title">
+            <img class="hero-icon" src="nupkg-icon.png" alt="" width="128" height="128" />
+            <div>
+                <h1>C#Prolog</h1>
+                <p class="tagline">Prolog for <span class="gradient-text">.NET</span></p>
+            </div>
+        </div>
+        <p class="lead">
+            Prolog is a programming language, and C#Prolog is an interpreter for it, written in C#. Version 7 is rewritten from scratch.
+            Embed Prolog in your C# programs, run it in the browser with Blazor WebAssembly, or use it from the command line.
+        </p>
+        <div class="hero-buttons">
+            <a class="btn btn-primary" href="./#try-it">Try it in your browser</a>
+            <a class="btn btn-outline" href="docs/getting-started">Get started</a>
+            <a class="btn btn-outline" href="learn">Learn Prolog</a>
+        </div>
+        <div class="install"><PrismizorCodeBlock Language="shell" Code="dotnet add package CSProlog" /></div>
+    </div>
+</section>
+
+<section class="section learn-pitch">
+    <div class="container">
+        <p class="eyebrow">Never used Prolog?</p>
+        <h2>Tell the computer <span class="gradient-text">what is true</span></h2>
+        <p class="lead">
+            Welcome to logic programming, a curious world where you don't write the steps.
+            You state facts and rules, and then you ask questions.
+        </p>
+        <div class="compare">
+            <figure>
+                <figcaption>In JavaScript, you write how to find it</figcaption>
+                <PrismizorCodeBlock Language="js" Code="@javaScriptComparison" />
+            </figure>
+            <figure>
+                <figcaption>In Prolog, you write what it means</figcaption>
+                <PrismizorCodeBlock Language="prolog" Code="@prologComparison" />
+            </figure>
+        </div>
+        <p>
+            And the same rule answers the opposite question too. Ask <code>?- grandparent(Who, ann).</code>
+            and you get <code>Who = tom</code>.
+        </p>
+        <p class="learn-action">
+            <a class="btn btn-primary" href="learn">Learn Prolog from zero</a>
+            <span>Run every example in the page, all the way to the Game of Life.</span>
+        </p>
+    </div>
+</section>
+
+<section class="section section-alt try-it" id="try-it" tabindex="-1" @ref="this.tryIt">
+    <div class="container">
+        <h2>Try it in your browser</h2>
+        <p class="lead">
+            This playground runs C#Prolog with Blazor WebAssembly, right in this page.
+            Blazor WebAssembly runs .NET in the browser, so the C# code of C#Prolog runs on your own computer. Nothing is sent to a server.
+        </p>
+        <Playground />
+    </div>
+</section>
+
+<section class="section">
+    <div class="container">
+        <h2>Features</h2>
+        <div class="features">
+            @foreach (var feature in features)
+            {
+                <div class="feature">
+                    <h3>@feature.Title</h3>
+                    <p>@feature.Text</p>
+                </div>
+            }
+        </div>
+    </div>
+</section>
+
+<section class="section section-alt">
+    <div class="container two-columns">
+        <div>
+            <h2>Prolog in a few lines of C#</h2>
+            <p>
+                Consult Prolog text, and run a query. Each solution reads the values of the variables by their names.
+                You can also build terms in C#, without writing Prolog text at all.
+            </p>
+            <p><a href="docs/csharp-api">Read about the C# API</a></p>
+        </div>
+        <PrismizorCodeBlock Language="csharp" Code="@csharpSample" />
+    </div>
+</section>
+
+<section class="section">
+    <div class="container two-columns">
+        <div>
+            <h2>A Prolog console in your terminal</h2>
+            <p>
+                The <code>csprolog</code> command is a .NET tool with an interactive Prolog console, like the top level of other Prolog systems.
+                Run it right away with <code>dnx</code>, without installing it.
+            </p>
+            <p><a href="docs/cli">Read about the command line tool</a></p>
+        </div>
+        <PrismizorCodeBlock Language="shell" Code="@cliSample" />
+    </div>
+</section>
+
+<section class="section section-alt">
+    <div class="container">
+        <h2>Thanks to John Pool</h2>
+        <p class="lead">
+            C#Prolog was first written by John Pool, who improved it from 2007 to 2015.
+            Version 7 is a new implementation, but it would not exist without his work and the work of all the contributors of the earlier versions.
+        </p>
+        <p><a href="docs/migration">Read about version 7 and the earlier versions</a></p>
+    </div>
+</section>
+
+@code {
+    private ElementReference tryIt;
+
+    // Blazor does not scroll to the fragment when it comes from another page, such as "Playground" in the header of a document.
+    // Focusing the section scrolls it into view, without JavaScript.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && new Uri(this.Navigation.Uri).Fragment == "#try-it")
+        {
+            try
+            {
+                await this.tryIt.FocusAsync();
+            }
+            catch (JSException)
+            {
+            }
+        }
+    }
+
+    private sealed record Feature(string Title, string Text);
+
+    private static readonly Feature[] features =
+    [
+        new("ISO Prolog builtins", "Control constructs, exceptions, integer and float arithmetic, findall/3, bagof/3, and setof/3 (they collect all the answers of a query into a list), assert and retract, atoms, and lists."),
+        new("Made for C#", "Build terms and run queries with a small C# API. Get each solution as you move through the results with foreach."),
+        new("Runs in the browser", "SolveAsync, the async way to run a query from C#, gives control back from time to time. So a long query never freezes a Blazor WebAssembly page."),
+        new("Prolog text", "Consult Prolog programs, run queries written as text, define your own operators with op/3, and write parsers with DCG (definite clause grammar) rules."),
+        new("Safe to stop", "Every query can be cancelled with a CancellationToken, the usual way to stop work in .NET. You can also turn on the occurs check, which stops X = f(X) from making a term that contains itself."),
+        new("Command line tool", "An interactive console with line editing and history, which can also consult Prolog files."),
+    ];
+
+    private const string javaScriptComparison = """
+        const parents = [["tom", "bob"], ["bob", "ann"]];
+
+        function grandchildren(name) {
+          const result = [];
+          for (const [parent, child] of parents) {
+            if (parent !== name) continue;
+            for (const [other, grandchild] of parents) {
+              if (other === child) result.push(grandchild);
+            }
+          }
+          return result;
+        }
+
+        grandchildren("tom"); // ["ann"]
+        """;
+
+    private const string prologComparison = """
+        % Fact: Tom is a parent of Bob
+        parent(tom, bob).
+        % Fact: Bob is a parent of Ann
+        parent(bob, ann).
+
+        % Rule: a parent of a parent is a grandparent
+        grandparent(X, Z) :-
+            parent(X, Y),
+            parent(Y, Z).
+
+        % Question: who is a grandchild of Tom?
+        ?- grandparent(tom, Who).
+        Who = ann
+        """;
+
+    private const string csharpSample = """
+        using CSProlog;
+
+        var engine = new PrologEngine();
+        engine.Consult("human(socrates).");
+        engine.Consult("human(plato).");
+        engine.Consult("mortal(X) :- human(X).");
+
+        foreach (var solution in engine.Solve("mortal(Who)."))
+        {
+            Console.WriteLine(solution["Who"]); // socrates, then plato
+        }
+        """;
+
+    private const string cliSample = """
+        $ dnx CSProlog.Cli
+        ?- member(X, [a, b]).
+        X = a ;
+        X = b ;
+        false.
+        """;
+}

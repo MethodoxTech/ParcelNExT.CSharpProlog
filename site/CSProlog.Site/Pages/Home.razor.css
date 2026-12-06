@@ -1,0 +1,186 @@
+.hero {
+    position: relative;
+    isolation: isolate;
+    padding: 5rem 0 4rem;
+    background:
+        radial-gradient(60rem 30rem at 85% -10%, var(--tint), transparent 70%),
+        var(--bg);
+}
+
+/* A square picture as high as the section, which fades out toward the text on the left.
+   Its right end is that of the content of .container, whose width is 1140px. In the light mode, a veil makes it pale. */
+.hero::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: 0;
+    bottom: 0;
+    right: calc(max(0px, (100% - 1140px) / 2) + 1rem);
+    aspect-ratio: 1;
+    max-width: 100%;
+    background:
+        linear-gradient(light-dark(rgb(250 250 250 / 40%), transparent) 0 100%),
+        url("hero-background.webp") right center / cover no-repeat;
+    mask-image: linear-gradient(to right, transparent, rgb(0 0 0 / 15%) 16%, rgb(0 0 0 / 50%) 33%, rgb(0 0 0 / 85%) 49%, black 65%);
+}
+
+/* The text makes room for the words in the picture. */
+@media (min-width: 901px) {
+    .hero .lead {
+        max-width: min(46rem, calc(100% - 31rem));
+    }
+}
+
+.hero-title {
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+    margin-bottom: 1.25rem;
+}
+
+.hero-icon {
+    flex: none;
+    width: 6rem;
+    height: 6rem;
+    border-radius: 1.2rem;
+}
+
+.hero h1 {
+    margin: 0;
+    font-size: 3.5rem;
+    line-height: 1.1;
+}
+
+.tagline {
+    margin: .25rem 0 0;
+    font-family: var(--font-heading);
+    font-size: 1.6rem;
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+.hero-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .75rem;
+    margin: 1.75rem 0 1.5rem;
+}
+
+.install {
+    display: inline-block;
+}
+
+.install ::deep pre {
+    margin: 0;
+}
+
+.learn-pitch {
+    border-top: 1px solid var(--border);
+    background:
+        radial-gradient(50rem 25rem at 10% 0%, var(--tint), transparent 70%),
+        var(--bg);
+}
+
+.eyebrow {
+    margin: 0 0 .25rem;
+    color: var(--primary);
+    font-family: var(--font-heading);
+    font-size: 1.35rem;
+    font-weight: 700;
+}
+
+.compare {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.25rem;
+    margin: 1.5rem 0;
+}
+
+.compare figure {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+}
+
+.compare figcaption {
+    margin-bottom: .5rem;
+    font-weight: 600;
+}
+
+/* Both code blocks get the height of the longer one. */
+.compare ::deep pre {
+    flex: 1;
+    margin: 0;
+}
+
+.learn-action {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .75rem 1.25rem;
+    margin: 1.5rem 0 0;
+}
+
+.learn-action span {
+    color: var(--muted);
+}
+
+.features {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+    gap: 1.25rem;
+    margin-top: 1.5rem;
+}
+
+.feature {
+    padding: 1.5rem;
+    border: 1px solid var(--border);
+    border-radius: .75rem;
+    background: var(--bg-2);
+}
+
+.feature p {
+    margin: 0;
+    color: var(--muted);
+}
+
+.two-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    gap: 2.5rem;
+    align-items: center;
+}
+
+.two-columns ::deep pre {
+    margin: 0;
+}
+
+@media (max-width: 900px) {
+    /* There is no room beside the text. */
+    .hero::after {
+        display: none;
+    }
+
+    .hero h1 {
+        font-size: 2.5rem;
+    }
+
+    .tagline {
+        font-size: 1.25rem;
+    }
+
+    .hero-icon {
+        width: 4.5rem;
+        height: 4.5rem;
+        border-radius: .9rem;
+    }
+
+    .two-columns,
+    .compare {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.try-it:focus {
+    outline: none;
+}
