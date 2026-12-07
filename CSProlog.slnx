@@ -1,0 +1,25 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path=".editorconfig" />
+    <File Path="Directory.Build.props" />
+    <File Path="RELEASE-NOTES.txt" />
+    <File Path="src/Directory.Build.props" />
+    <File Path="global.json" />
+  </Folder>
+  <Folder Name="/site/">
+    <Project Path="site/CSProlog.Site/CSProlog.Site.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/CSProlog/CSProlog.csproj" />
+    <Project Path="src/CSProlog.Cli/CSProlog.Cli.csproj" />
+    <Project Path="src/CSProlog.Core/CSProlog.Core.csproj" />
+    <Project Path="src/CSProlog.Interaction/CSProlog.Interaction.csproj" />
+    <Project Path="src/CSProlog.Syntax/CSProlog.Syntax.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/CSProlog.Cli.Test/CSProlog.Cli.Test.csproj" />
+    <Project Path="tests/CSProlog.Core.Test/CSProlog.Core.Test.csproj" />
+    <Project Path="tests/CSProlog.Interaction.Test/CSProlog.Interaction.Test.csproj" />
+    <Project Path="tests/CSProlog.Syntax.Test/CSProlog.Syntax.Test.csproj" />
+  </Folder>
+</Solution>

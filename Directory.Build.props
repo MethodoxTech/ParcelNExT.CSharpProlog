@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <!-- Parcel NExT fork: build for .NET 10, which Parcel NExT targets. The site and the command line tool keep upstream's target, because their packages need .NET 11. See PARCELNEXT.md. -->
+    <TargetFramework Condition=" '$(MSBuildProjectName)' != 'CSProlog.Site' and '$(MSBuildProjectName)' != 'CSProlog.Cli' and '$(MSBuildProjectName)' != 'CSProlog.Cli.Test' ">net10.0</TargetFramework>
+    <!-- Parcel NExT fork: without C# 15 closed classes the compiler cannot see that switches over Term are exhaustive. -->
+    <NoWarn Condition=" '$(TargetFramework)' == 'net10.0' ">$(NoWarn);CS8509</NoWarn>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+</Project>
