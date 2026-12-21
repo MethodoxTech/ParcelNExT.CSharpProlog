@@ -15,11 +15,16 @@ Upstream targets .NET 11 and C# 15; Parcel NExT targets .NET 10. Each change bel
 
 ## Following upstream
 
+This fork follows upstream at **d974f84** (7.2.0, 2026-12-12). Bring in what upstream has done since, and put its new commit in this line:
+
 ```
 git remote add upstream https://github.com/jsakamoto/CSharpProlog.git   # once
-git fetch upstream
-git merge upstream/vnext7/main
+git fetch upstream vnext7/main
+git switch -c follow-upstream origin/vnext/master
+git diff --binary d974f84 upstream/vnext7/main | git apply -3 --index
 ```
+
+A patch rather than `git merge`, because this repository squashes its pull requests: a squash keeps the files and drops upstream's commits from the history, so git takes the engine of 2020 for the last thing the two have in common, and a merge from upstream conflicts (in 37 places for 7.2.0). The patch needs only the commit named above, so it works however a pull request is merged. `git diff --stat upstream/vnext7/main` afterwards shows what this fork carries: the files listed above, and nothing else.
 
 Conflicts can only come from the lines listed above. If upstream has started using another .NET 11 API or C# 15 feature, back-port it the same way and add it to the list. Then, with only a .NET 10 SDK installed, check that the libraries and their tests still build and pass:
 
@@ -35,4 +40,4 @@ When Parcel NExT moves to .NET 11 or later, this fork can be dropped in favour o
 
 ## History
 
-Before v7 this fork was a modernised copy of the old engine (v6, originally by John Pool), used under the LGPL-3.0 with the author's permission for commercial use. Upstream's v7 is a rewrite from scratch under the Mozilla Public License 2.0 that contains none of that code, and the fork's earlier history is kept as the first parent of the merge that brought v7 in.
+Before v7 this fork was a modernised copy of the old engine (v6, originally by John Pool), used under the LGPL-3.0 with the author's permission for commercial use. Upstream's v7 is a rewrite from scratch under the Mozilla Public License 2.0 that contains none of that code, and the fork's earlier history is in this repository before the commit that brought v7 in.
