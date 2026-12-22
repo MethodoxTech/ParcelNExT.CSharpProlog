@@ -1,5 +1,3 @@
-using System.Collections.Immutable;
-
 namespace CSProlog;
 
 /// <summary>
@@ -12,7 +10,7 @@ namespace CSProlog;
 /// </remarks>
 internal static class PrologLibrary
 {
-    private static readonly Lazy<(Dictionary<PredicateIndicator, ImmutableList<Clause>> Clauses, HashSet<PredicateIndicator> Builtins)> library = new(Read);
+    private static readonly Lazy<(Dictionary<PredicateIndicator, ClauseList> Clauses, HashSet<PredicateIndicator> Builtins)> library = new(Read);
 
     public static void AddTo(PrologEngine engine)
     {
@@ -37,7 +35,7 @@ internal static class PrologLibrary
 
     private static string PrivateName(string name) => PredicateIndicator.LibraryPrefix + name;
 
-    private static (Dictionary<PredicateIndicator, ImmutableList<Clause>> Clauses, HashSet<PredicateIndicator> Builtins) Read()
+    private static (Dictionary<PredicateIndicator, ClauseList> Clauses, HashSet<PredicateIndicator> Builtins) Read()
     {
         using var stream = typeof(PrologLibrary).Assembly.GetManifestResourceStream("Library.pl")!;
         using var text = new StreamReader(stream);
@@ -48,12 +46,13 @@ internal static class PrologLibrary
         var parts = new List<(Term Head, Term Body)>();
         while (reader.ReadClause() is { } clause)
         {
-            parts.Add(PrologEngine.SplitClause(clause));
+            var (head, body, _) = PrologEngine.SplitClause(clause);
+            parts.Add((head, body));
         }
         var defined = parts.Select(part => PredicateIndicator.Of(part.Head)).ToHashSet();
         var builtins = new HashSet<PredicateIndicator>();
         var clauses = parts.GroupBy(part => PredicateIndicator.Of(part.Head))
-            .ToDictionary(group => group.Key, group => group.Select(part => new Clause(((Compound)part.Head).Rename(PrivateName(group.Key.Name)), Rename(part.Body))).ToImmutableList());
+            .ToDictionary(group => group.Key, group => new ClauseList(group.Select(part => new Clause(((Compound)part.Head).Rename(PrivateName(group.Key.Name)), Rename(part.Body)))));
         return (clauses, builtins);
 
         Term Rename(Term goal)

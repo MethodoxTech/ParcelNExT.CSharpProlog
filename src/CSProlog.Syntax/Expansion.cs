@@ -81,13 +81,13 @@ internal sealed class Expansion(PrologEngine engine)
     // Expands the goals in the body of a clause.
     public Term ExpandClause(Term clause)
     {
-        if (!this.IsDefined("goal_expansion") || clause is not Compound { Name: ":-", ArgumentSpan.Length: 2 } rule)
+        if (!this.IsDefined("goal_expansion") || clause is not Compound { Name: ":-" or "=>", ArgumentSpan.Length: 2 } rule)
         {
             return clause;
         }
         var bindings = new Dictionary<Var, Term>(ReferenceEqualityComparer.Instance);
         var body = this.ExpandGoal(rule.ArgumentSpan[1], bindings);
-        return Follow(new Compound(":-", rule.ArgumentSpan[0], body), bindings);
+        return Follow(new Compound(rule.Name, rule.ArgumentSpan[0], body), bindings);
     }
 
     // Expands a goal that runs by itself, such as a directive.
@@ -157,6 +157,8 @@ internal sealed class Expansion(PrologEngine engine)
         ("findall" or "bagof" or "setof" or "aggregate_all", 3) => [1],
         ("^", 2) => [1],
         ("catch", 3) => [0, 2],
+        ("setup_call_cleanup", 3) => [0, 1, 2],
+        ("call_cleanup", 2) => [0, 1],
         _ => [],
     };
 

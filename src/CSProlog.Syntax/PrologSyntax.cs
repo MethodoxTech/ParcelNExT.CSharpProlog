@@ -59,6 +59,7 @@ public static class PrologSyntax
         var reader = new PrologReader(text, state);
         var initializations = new List<Term>();
         var expansion = new Expansion(engine);
+        string? module = null;
         while (reader.ReadClause() is { } term)
         {
             if (term is Compound { Name: ":-", ArgumentSpan: [var condition] } && expansion.TryCondition(condition))
@@ -74,6 +75,11 @@ public static class PrologSyntax
                 switch (clause)
                 {
                     case Compound { Name: ":-" or "?-", ArgumentSpan.Length: 1 } directive:
+                        if (directive.ArgumentSpan[0] is Compound { Name: "module", ArgumentSpan: [Atom name, _] })
+                        {
+                            module = name.Name;
+                        }
+
                         // initialization(Goal, When) of SWI-Prolog says when. Here every one runs after the text is read.
                         if (directive.ArgumentSpan[0] is Compound { Name: "initialization", ArgumentSpan.Length: 1 or 2 } initialization)
                         {
@@ -85,10 +91,10 @@ public static class PrologSyntax
                         }
                         break;
                     case Compound { Name: "-->", ArgumentSpan.Length: 2 } rule:
-                        engine.AddClause(expansion.ExpandClause(Dcg.TranslateRule(rule)));
+                        engine.AddClause(OfModule(expansion.ExpandClause(Dcg.TranslateRule(rule))));
                         break;
                     default:
-                        engine.AddClause(expansion.ExpandClause(clause));
+                        engine.AddClause(OfModule(expansion.ExpandClause(clause)));
                         break;
                 }
             }
@@ -98,6 +104,9 @@ public static class PrologSyntax
         {
             yield return goal;
         }
+
+        // The hooks for the attributes of a module are its own, although all other predicates share one space of names.
+        Term OfModule(Term clause) => module is null ? clause : new Compound(":", new Atom(module), clause);
     }
 
     private static PrologException DirectiveFailed(Term goal) => new(new Compound("directive_failed", goal));

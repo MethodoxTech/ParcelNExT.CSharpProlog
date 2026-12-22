@@ -22,8 +22,8 @@ internal static class TermOrder
         // Loops on the last argument, so that long lists do not overflow the stack.
         while (true)
         {
-            var a = bindings.Resolve(left);
-            var b = bindings.Resolve(right);
+            var a = Bindings.Resolve(left);
+            var b = Bindings.Resolve(right);
             if (ReferenceEquals(a, b))
             {
                 return 0;

@@ -39,6 +39,14 @@ internal sealed class SoftCutGoal(AlternativeChoicePoint @else, Goal? next) : Go
 }
 
 /// <summary>
+/// Marks the end of the goal of a <c>setup_call_cleanup/3</c>. When the goal left no choice, it is done, and its cleanup runs.
+/// </summary>
+internal sealed class CleanupExitGoal(CleanupChoicePoint choicePoint, Goal? next) : Goal(next)
+{
+    public CleanupChoicePoint ChoicePoint { get; } = choicePoint;
+}
+
+/// <summary>
 /// Marks the end of the goal of a <c>catch/3</c>. While this marker is in the goals that follow, the catch is active.
 /// </summary>
 internal sealed class CatchExitGoal(CatchChoicePoint choicePoint, Goal? next) : Goal(next)

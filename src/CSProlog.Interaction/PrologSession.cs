@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 
 namespace CSProlog;
 
@@ -183,13 +182,13 @@ public sealed class PrologSession
         return $"ERROR: {this.Engine.FormatTerm(exception.ErrorTerm)}";
     }
 
-    private Dictionary<PredicateIndicator, ImmutableList<Clause>> GetClauses()
+    private Dictionary<PredicateIndicator, Clause[]> GetClauses()
         => this.Engine.GetPredicates()
             .Where(pair => pair.Value is UserPredicate)
-            .ToDictionary(pair => pair.Key, pair => ((UserPredicate)pair.Value).Clauses);
+            .ToDictionary(pair => pair.Key, pair => ((UserPredicate)pair.Value).Clauses.ToArray());
 
     // Compares the clause objects, not their numbers, so that retracting one clause and adding another is told too.
-    private List<string> Describe(Dictionary<PredicateIndicator, ImmutableList<Clause>> before, Dictionary<PredicateIndicator, ImmutableList<Clause>> after, out int added, out int removed)
+    private List<string> Describe(Dictionary<PredicateIndicator, Clause[]> before, Dictionary<PredicateIndicator, Clause[]> after, out int added, out int removed)
     {
         var messages = new List<string>();
         added = 0;
@@ -202,23 +201,23 @@ public sealed class PrologSession
                 continue;
             }
             var kept = old.Intersect(clauses, ReferenceEqualityComparer.Instance).Count();
-            added += clauses.Count - kept;
-            removed += old.Count - kept;
-            if (old.Count > kept)
+            added += clauses.Length - kept;
+            removed += old.Length - kept;
+            if (old.Length > kept)
             {
-                messages.Add(this.Describe(indicator, kept - old.Count));
+                messages.Add(this.Describe(indicator, kept - old.Length));
             }
-            if (clauses.Count > kept)
+            if (clauses.Length > kept)
             {
-                messages.Add(this.Describe(indicator, clauses.Count - kept));
+                messages.Add(this.Describe(indicator, clauses.Length - kept));
             }
         }
         foreach (var (indicator, clauses) in before)
         {
-            if (!after.ContainsKey(indicator) && clauses.Count > 0)
+            if (!after.ContainsKey(indicator) && clauses.Length > 0)
             {
-                removed += clauses.Count;
-                messages.Add(this.Describe(indicator, -clauses.Count));
+                removed += clauses.Length;
+                messages.Add(this.Describe(indicator, -clauses.Length));
             }
         }
         return messages;

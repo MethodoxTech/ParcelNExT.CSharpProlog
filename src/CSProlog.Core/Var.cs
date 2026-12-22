@@ -19,14 +19,30 @@ public sealed class Var : Term
         this.Name = name;
     }
 
-    private Var(Var original) => this.Name = original.Name;
+    private Var(string name, long serial)
+    {
+        this.Name = name;
+        this.Serial = serial;
+    }
 
     /// <summary>
     /// Gets the name of the variable.
     /// </summary>
     public string Name { get; }
 
-    internal static Var CreateFresh(Var original) => new(original);
+    // What the variable is bound to in the query that made it. A query works on variables of its own only, and copies the ones it is given,
+    // so no two queries see each other's values. Nothing outside a running query looks at this.
+    internal Term? Value;
+
+    // The attributes that put_attr/3 gave it, while it is unbound.
+    internal Attribute? Attributes;
+
+    // The age of the variable in its query: a later one has a larger number. 0 means that it is not known, as for a variable of a term that was just read.
+    internal long Serial;
+
+    internal static Var CreateFresh(Var original, long serial) => new(original.Name, serial);
+
+    internal static Var Create(long serial) => new("_", serial);
 
     /// <inheritdoc/>
     public override bool Equals(Term? other) => ReferenceEquals(this, other);
@@ -53,4 +69,28 @@ public sealed class Var : Term
         }
         return true;
     }
+}
+
+/// <summary>
+/// One attribute of a variable, and the ones after it. A change makes a new list, so that backtracking can bring the old one back.
+/// </summary>
+internal sealed record Attribute(string Module, Term Value, Attribute? Next)
+{
+    public static Term? Find(Attribute? list, string module)
+    {
+        for (var attribute = list; attribute is not null; attribute = attribute.Next)
+        {
+            if (attribute.Module == module)
+            {
+                return attribute.Value;
+            }
+        }
+        return null;
+    }
+
+    // Changes the attribute in its place, adds it at the end, or takes it out when the value is null.
+    public static Attribute? With(Attribute? list, string module, Term? value)
+        => list is null ? value is null ? null : new(module, value, null)
+        : list.Module == module ? value is null ? list.Next : new(module, value, list.Next)
+        : list with { Next = With(list.Next, module, value) };
 }

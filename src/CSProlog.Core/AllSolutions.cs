@@ -44,6 +44,7 @@ internal static class AllSolutions
         }
 
         // The groups come in the standard order of their witnesses, for bagof/3 as for setof/3.
+        var remaining = order.Count;
         foreach (var group in order.OrderBy(group => group[0].Witness, Comparer<Term>.Create(context.Compare)))
         {
             var bag = group.Select(pair => pair.Template);
@@ -51,7 +52,8 @@ internal static class AllSolutions
             {
                 bag = TermSorting.Sort(context, bag, unique: true);
             }
-            yield return group.All(pair => context.Unify(witness, pair.Witness)) && context.Unify(arguments[2], ListShape.Build(bag));
+            var fits = group.All(pair => context.Unify(witness, pair.Witness)) && context.Unify(arguments[2], ListShape.Build(bag));
+            yield return --remaining == 0 ? context.Last(fits) : fits;
         }
     }
 }

@@ -41,21 +41,22 @@ public sealed class TextSolution
     public IReadOnlyList<string> VariableNames { get; }
 
     /// <summary>
+    /// Gets what the solution still depends on, as Prolog text with the names of the variables in the query, such as <c>dif(X, a)</c>. It is empty for most solutions.
+    /// </summary>
+    public IReadOnlyList<string> Residue => this.Solution.Residue.Count == 0 ? [] : [.. this.Solution.Residue.Select(goal => this.CreateWriter().Format(goal, 999))];
+
+    /// <summary>
     /// Gets the solution in the core form, which reads values by <see cref="Var"/> objects.
     /// </summary>
     public Solution Solution { get; }
 
     /// <summary>
     /// Returns the solution as Prolog text, such as <c>X = 1, Y = f(a)</c>, or <c>true</c> when there is nothing to show.
+    /// What it still depends on comes last, such as <c>dif(Z, a)</c>.
     /// </summary>
     public override string ToString()
     {
-        var names = new Dictionary<Var, string>(ReferenceEqualityComparer.Instance);
-        foreach (var (name, variable) in this.variables)
-        {
-            names[variable] = name;
-        }
-        var writer = new TermWriter(this.operators, WriteOptions.Writeq, names);
+        var writer = this.CreateWriter();
         var parts = new List<string>();
         foreach (var (name, variable) in this.variables)
         {
@@ -64,8 +65,20 @@ public sealed class TextSolution
             {
                 continue;
             }
-            parts.Add($"{name} = {writer.Format(value)}");
+            parts.Add($"{name} = {writer.Format(value, 699)}");
         }
+        parts.AddRange(this.Solution.Residue.Select(goal => writer.Format(goal, 999)));
         return parts.Count == 0 ? "true" : string.Join(", ", parts);
+    }
+
+    // Writes the variables of the query by their names.
+    private TermWriter CreateWriter()
+    {
+        var names = new Dictionary<Var, string>(ReferenceEqualityComparer.Instance);
+        foreach (var (name, variable) in this.variables)
+        {
+            names[variable] = name;
+        }
+        return new TermWriter(this.operators, WriteOptions.Writeq, names);
     }
 }

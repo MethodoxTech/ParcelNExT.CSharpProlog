@@ -35,7 +35,7 @@ public sealed class PrologEngine
     public Func<TraceEvent, ValueTask<TraceAction>>? Tracer { get; set; }
 
     // The global variables that nb_setval/2 set.
-    internal Dictionary<string, Term> Globals { get; } = [];
+    internal Dictionary<string, (Term Value, bool IsGround)> Globals { get; } = [];
 
     // The iso flag: "/" and "**" give floats for integers, and text is not converted to an atom.
     internal bool Iso { get; set; }
@@ -86,7 +86,7 @@ public sealed class PrologEngine
 
     internal void AddClause(Term clause, bool atEnd, bool isDynamic = false)
     {
-        var (head, body) = SplitClause(clause);
+        var (head, body, commit) = SplitClause(clause);
         if (!IsCallableBody(body))
         {
             throw PrologErrors.TypeError("callable", body);
@@ -101,22 +101,48 @@ public sealed class PrologEngine
         {
             throw PrologErrors.PermissionError("modify", "static_procedure", indicator.ToTerm());
         }
-        var newClause = new Clause(head, body);
-        predicate.Clauses = atEnd ? predicate.Clauses.Add(newClause) : predicate.Clauses.Insert(0, newClause);
+        var newClause = new Clause(head, body, commit);
+        predicate.Clauses.Add(newClause, atEnd);
     }
 
-    // Splits a clause into its head and body, and checks that the head is callable.
-    internal static (Term Head, Term Body) SplitClause(Term clause)
+    // Splits a clause into its head and body, and checks that the head is callable. Head => Body is a rule, and Head, Guard => Body one with a guard.
+    // The parts can be variables that are bound, which the variables of a clause read from a text are not.
+    internal static (Term Head, Term Body, Commitment Commit) SplitClause(Term clause)
     {
-        var (head, body) = clause is Compound { Name: ":-", ArgumentSpan.Length: 2 } rule
-            ? (rule.ArgumentSpan[0], rule.ArgumentSpan[1])
-            : (clause, new Atom("true"));
+        var resolved = InModule(clause, out var module);
+        var (head, body, commit) = resolved switch
+        {
+            Compound { Name: ":-", ArgumentSpan.Length: 2 } rule => (rule.ArgumentSpan[0], rule.ArgumentSpan[1], Commitment.None),
+            Compound { Name: "=>", ArgumentSpan.Length: 2 } rule when Bindings.Resolve(rule.ArgumentSpan[0]) is Compound { Name: ",", ArgumentSpan.Length: 2 } guarded
+                => (guarded.ArgumentSpan[0], new Compound(",", guarded.ArgumentSpan[1], rule.ArgumentSpan[1]), Commitment.AfterGuard),
+            Compound { Name: "=>", ArgumentSpan.Length: 2 } rule => (rule.ArgumentSpan[0], rule.ArgumentSpan[1], Commitment.AtOnce),
+            _ => (resolved, new Atom("true"), Commitment.None),
+        };
+        head = InModule(head, out var ownModule);
+        module = ownModule ?? module;
         return head switch
         {
             Var => throw PrologErrors.InstantiationError(),
-            Atom or Compound => (head, body),
+            Compound hook when module is not null && IsModuleHook(hook) => (hook.Rename(PredicateIndicator.ModuleName(module, hook.Name)), body, commit),
+            Atom or Compound => (head, body, commit),
             _ => throw PrologErrors.TypeError("callable", head),
         };
+    }
+
+    // What each module can have for itself, although all other predicates share one space of names: the hooks of its attributes.
+    internal static bool IsModuleHook(Compound head) => (head.Name, head.ArgumentSpan.Length) is ("attr_unify_hook", 2) or ("attribute_goals", 3) or ("attr_portray_hook", 2);
+
+    // The term in Module:Term, or the term itself.
+    private static Term InModule(Term term, out string? module)
+    {
+        module = null;
+        var resolved = Bindings.Resolve(term);
+        while (resolved is Compound { Name: ":", ArgumentSpan.Length: 2 } qualified && Bindings.Resolve(qualified.ArgumentSpan[0]) is Atom name)
+        {
+            module = name.Name;
+            resolved = Bindings.Resolve(qualified.ArgumentSpan[1]);
+        }
+        return resolved;
     }
 
     internal bool RemovePredicate(PredicateIndicator indicator) => this.predicates.Remove(indicator);
@@ -248,12 +274,8 @@ public sealed class PrologEngine
 
     private static Solution CreateSolution(Machine machine, List<Var> variables)
     {
-        var values = new Dictionary<Var, Term>(variables.Count);
-        foreach (var variable in variables)
-        {
-            values.Add(variable, machine.ResolveAnswer(variable));
-        }
-        return new Solution(values);
+        var values = machine.ResolveAnswer(variables);
+        return new Solution(values, machine.ResolveResidue(variables));
     }
 
     internal void Define(string name, int arity, PredicateEntry entry)

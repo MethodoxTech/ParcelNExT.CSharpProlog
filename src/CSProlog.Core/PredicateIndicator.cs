@@ -18,5 +18,10 @@ internal readonly record struct PredicateIndicator(string Name, int Arity)
 
     public PredicateIndicator WithoutLibraryPrefix() => this.Name.StartsWith(LibraryPrefix, StringComparison.Ordinal) ? this with { Name = this.Name[LibraryPrefix.Length..] } : this;
 
+    // A clause given as Module:Head belongs to a predicate of this name. Only the hooks of attributes need it, of which each module has its own.
+    public static string ModuleName(string module, string name) => module + ":" + name;
+
+    public PredicateIndicator InModule(string module) => this with { Name = ModuleName(module, this.Name) };
+
     public Term ToTerm() => new Compound("/", new Atom(this.Name), new Integer(this.Arity));
 }

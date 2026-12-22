@@ -57,25 +57,57 @@ internal static class AtomBuiltins
 
         if (sub is not null)
         {
-            // The sub atom is whole code points, so a match that starts at a code point boundary also ends at one.
+            // The part is whole code points, so a match that starts at a code point boundary also ends at one.
             var subCount = Text.Length(sub);
-            for (var b = 0; b + subCount <= count; b++)
+            var place = NextMatch(0);
+            while (place >= 0)
             {
-                if (text.AsSpan(starts[b]).StartsWith(sub, StringComparison.Ordinal))
-                {
-                    yield return Answer(b, subCount);
-                }
+                var following = NextMatch(place + 1);
+                var fits = Answer(place, subCount);
+                yield return following < 0 ? context.Last(fits) : fits;
+                place = following;
             }
             yield break;
+
+            // -1 when there is no more. A place that is given leaves one place to look at.
+            int NextMatch(int from)
+            {
+                var last = Math.Min(before ?? count, count - subCount);
+                for (var b = Math.Max(from, before ?? 0); b <= last; b++)
+                {
+                    if (text.AsSpan(starts[b]).StartsWith(sub, StringComparison.Ordinal))
+                    {
+                        return b;
+                    }
+                }
+                return -1;
+            }
         }
+
+        // Two of the three numbers say what the third is.
+        if (after is { } rest && (before ?? length) is not null)
+        {
+            (before, length) = (before ?? count - rest - length, length ?? count - rest - before);
+            if (before < 0 || length < 0)
+            {
+                yield break;
+            }
+        }
+        // Tells the last answer, after which nothing is left to come back for.
+        bool IsLast(int b, int l) => after is { } end ? b == (before ?? count - end)
+            : b + l == count ? before is not null || length is not null || b == count
+            : before is not null && length is not null;
+
         for (var b = before ?? 0; b <= (before ?? count); b++)
         {
-            for (var l = length ?? 0; b + l <= count && l <= (length ?? count); l++)
+            for (var l = length ?? (after is { } left ? count - b - left : 0); l >= 0 && b + l <= count && l <= (length ?? count); l++)
             {
-                if (after is null || count - b - l == after)
+                if (after is not null && count - b - l != after)
                 {
-                    yield return Answer(b, l) && context.Unify(arguments[4], make(text[starts[b]..starts[b + l]]));
+                    break;
                 }
+                var fits = Answer(b, l) && context.Unify(arguments[4], make(text[starts[b]..starts[b + l]]));
+                yield return IsLast(b, l) ? context.Last(fits) : fits;
             }
         }
 
