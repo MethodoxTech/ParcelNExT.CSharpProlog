@@ -37,6 +37,9 @@ public sealed class PrologEngine
     // The global variables that nb_setval/2 set.
     internal Dictionary<string, (Term Value, bool IsGround)> Globals { get; } = [];
 
+    // The libraries that keep something in the attributes of variables, by the names they keep it under.
+    internal Dictionary<string, AttributeModule> AttributeModules { get; } = [];
+
     // The iso flag: "/" and "**" give floats for integers, and text is not converted to an atom.
     internal bool Iso { get; set; }
 
@@ -287,6 +290,9 @@ public sealed class PrologEngine
             throw new InvalidOperationException($"The predicate {name}/{arity} is already defined.");
         }
     }
+
+    // For the libraries that share the names of their predicates: the one that was asked for last has them.
+    internal void Redefine(string name, int arity, PredicateEntry entry) => this.predicates[new(name, arity)] = entry;
 
     private static bool IsCallableBody(Term body)
     {

@@ -28,7 +28,7 @@ internal static class Text
         Atom atom => atom.Name,
         PrologString text => text.Text,
         Integer integer => integer.Value.ToString(CultureInfo.InvariantCulture),
-        Float number => number.ToString(),
+        (Rational or Float) and var number => number.ToString(),
         _ => null,
     };
 

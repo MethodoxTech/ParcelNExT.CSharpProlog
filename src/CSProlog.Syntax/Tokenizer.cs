@@ -223,10 +223,22 @@ internal sealed class Tokenizer(string text)
         }
         if (!hasFraction && !hasExponent)
         {
-            return new Integer(BigInteger.Parse(text[start..this.position].Replace("_", "", StringComparison.Ordinal), NumberStyles.None, CultureInfo.InvariantCulture));
+            var integer = ParseInteger(text[start..this.position]);
+
+            // A rational number, such as 1r3, which has no spaces in it.
+            if (this.Peek() == 'r' && this.Peek(1) is { } first && char.IsAsciiDigit(first))
+            {
+                this.position++;
+                var denominatorStart = this.position;
+                this.SkipDecimalDigits();
+                return ParseInteger(text[denominatorStart..this.position]) is { IsZero: false } denominator ? Rational.Of(integer, denominator) : throw this.Error("illegal_number", startLine, startColumn);
+            }
+            return new Integer(integer);
         }
         var number = double.Parse(text[start..this.position].Replace("_", "", StringComparison.Ordinal), NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent, CultureInfo.InvariantCulture);
         return double.IsFinite(number) ? new Float(number) : throw this.Error("illegal_number", startLine, startColumn);
+
+        static BigInteger ParseInteger(string digits) => BigInteger.Parse(digits.Replace("_", "", StringComparison.Ordinal), NumberStyles.None, CultureInfo.InvariantCulture);
 
         static int Radix(char marker) => marker switch
         {

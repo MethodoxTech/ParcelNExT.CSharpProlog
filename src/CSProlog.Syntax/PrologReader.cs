@@ -171,6 +171,7 @@ internal sealed class PrologReader(string text, SyntaxState state)
     private static Term Negate(Term number) => number switch
     {
         Float value => new Float(-value.Value),
+        Rational rational => Rational.Of(-rational.Numerator, rational.Denominator),
         _ => new Integer(-((Integer)number).Value),
     };
 

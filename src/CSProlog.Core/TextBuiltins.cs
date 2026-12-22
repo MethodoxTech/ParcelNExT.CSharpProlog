@@ -126,7 +126,7 @@ internal static class TextBuiltins
 
     private static string OfNumber(PredicateContext context, Term term) => context.Resolve(term) switch
     {
-        (Integer or Float) and var number => Text.OfAtomic(number)!,
+        (Integer or Rational or Float) and var number => Text.OfAtomic(number)!,
         Var => throw PrologErrors.InstantiationError(),
         var other => throw PrologErrors.TypeError("number", context.ResolveDeep(other)),
     };

@@ -38,7 +38,7 @@ internal sealed class OperatorTable
         this.Add(700, "xfx", "=", "\\=", "==", "\\==", "@<", "@>", "@=<", "@>=", "=..", "is", "=:=", "=\\=", "<", ">", "=<", ">=", "=@=", "\\=@=");
         this.Add(600, "xfy", ":");
         this.Add(500, "yfx", "+", "-", "/\\", "\\/", "xor");
-        this.Add(400, "yfx", "*", "/", "//", "rem", "mod", "div", "<<", ">>");
+        this.Add(400, "yfx", "*", "/", "//", "rem", "mod", "div", "rdiv", "<<", ">>");
         this.Add(200, "xfx", "**");
         this.Add(200, "xfy", "^");
         this.Add(200, "fy", "-", "+", "\\");

@@ -39,12 +39,14 @@ internal static class TermOrder
                     return bindings.GetVariableOrder(variableA).CompareTo(bindings.GetVariableOrder(variableB));
                 case (Integer integerA, Integer integerB):
                     return integerA.Value.CompareTo(integerB.Value);
-                case (Integer or Float, Integer or Float):
+                case (Integer or Rational or Float, Integer or Rational or Float):
                     return CompareNumbers(a, b);
                 case (Atom atomA, Atom atomB):
                     return string.CompareOrdinal(atomA.Name, atomB.Name);
                 case (PrologString textA, PrologString textB):
                     return string.CompareOrdinal(textA.Text, textB.Text);
+                case (Opaque, Opaque):
+                    return a.GetHashCode().CompareTo(b.GetHashCode());
                 case (Compound compoundA, Compound compoundB):
                     if (!pairs.Add(compoundA, compoundB))
                     {
@@ -74,15 +76,15 @@ internal static class TermOrder
         }
     }
 
-    // Numbers are ordered by value. A float comes before an integer of the same value, and -0.0 before 0.0.
+    // Numbers are ordered by value. A float comes before an integer or a rational number of the same value, and -0.0 before 0.0.
     private static int CompareNumbers(Term a, Term b)
     {
         var order = Number.Compare(Number.Of(a), Number.Of(b));
         return order != 0 ? order : (a, b) switch
         {
             (Float floatA, Float floatB) => double.IsNegative(floatB.Value).CompareTo(double.IsNegative(floatA.Value)),
-            (Float, Integer) => -1,
-            (Integer, Float) => 1,
+            (Float, Integer or Rational) => -1,
+            (Integer or Rational, Float) => 1,
             _ => 0,
         };
     }
@@ -90,9 +92,9 @@ internal static class TermOrder
     private static int Rank(Term term) => term switch
     {
         Var => 0,
-        Integer or Float => 1,
+        Integer or Rational or Float => 1,
         Atom => 2,
-        PrologString => 3,
+        PrologString or Opaque => 3,
         Compound => 4,
     };
 }

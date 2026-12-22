@@ -363,7 +363,7 @@ internal static class EverydayBuiltins
         }
         return best is { } found && context.Unify(arguments[2], new Compound("-", new Integer(found.Index), found.Key));
 
-        int Compare(Term x, Term y) => x is Integer or Float && y is Integer or Float ? Number.Compare(Number.Of(x), Number.Of(y)) : context.Compare(x, y);
+        int Compare(Term x, Term y) => x is Integer or Rational or Float && y is Integer or Rational or Float ? Number.Compare(Number.Of(x), Number.Of(y)) : context.Compare(x, y);
     }
 
     // Keeps the first of the elements that are ==.

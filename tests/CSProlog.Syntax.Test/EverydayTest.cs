@@ -468,6 +468,6 @@ public class EverydayTest
     public void LibrariesOfOtherSystems_AreThereOrMissed()
     {
         Holds("maplist(=(1), [1])", ":- module(m, [a/1]). :- use_module(library(lists)). :- use_module(library(apply), [maplist/2]). :- ensure_loaded(library(aggregate)). :- set_prolog_flag(double_quotes, codes).").Is(true);
-        ErrorOf("use_module(library(clpfd))").Is("error(existence_error(source_sink,library(clpfd)),context(use_module/1,_G1))");
+        ErrorOf("use_module(library(chr))").Is("error(existence_error(source_sink,library(chr)),context(use_module/1,_G1))");
     }
 }

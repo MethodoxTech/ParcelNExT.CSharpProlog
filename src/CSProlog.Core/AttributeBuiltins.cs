@@ -48,16 +48,19 @@ internal static class AttributeBuiltins
 
     // The goal that asks an attribute when its variable was bound: attr_unify_hook(Value, Other) of its module.
     public static Term HookOf(PrologEngine engine, string module, Term value, Term other)
-        => module is "freeze" or "dif" or "when" && engine.TryGetPredicate(new(LibraryHook, 3), out _)
+        => engine.AttributeModules.TryGetValue(module, out var own) ? own.Hook(value, other)
+            : module is "freeze" or "dif" or "when" && engine.TryGetPredicate(new(LibraryHook, 3), out _)
             ? new Compound(LibraryHook, new Atom(module), value, other)
             : new Compound(PredicateIndicator.ModuleName(module, "attr_unify_hook"), value, other);
 
-    // The goals that would put the same attributes on the variables in the terms, and on those that these lead to.
-    public static List<Term> Residue(PredicateContext context, IEnumerable<Term> terms)
+    // The goals that would put the same attributes on the variables in the terms, and on those that these lead to. An answer leaves out variables that it can do without.
+    public static List<Term> Residue(PredicateContext context, IEnumerable<Term> terms, bool isAnswer = false)
     {
         var goals = new List<Term>();
+        var own = new Dictionary<string, Func<Var, Term, IEnumerable<Term>>>();
         var said = new HashSet<Term>(ReferenceEqualityComparer.Instance);
-        foreach (var variable in Attributed(context, terms))
+        var wanted = new HashSet<Var>(ReferenceEqualityComparer.Instance);
+        foreach (var variable in Attributed(context, terms, wanted))
         {
             for (var attribute = variable.Attributes; attribute is not null; attribute = attribute.Next)
             {
@@ -76,6 +79,13 @@ internal static class AttributeBuiltins
                             }
                         }
                         break;
+                    case var name when context.Engine.AttributeModules.TryGetValue(name, out var module):
+                        if (!own.TryGetValue(name, out var residue))
+                        {
+                            own.Add(name, residue = module.Residue(context, isAnswer ? wanted : null));
+                        }
+                        goals.AddRange(residue(variable, attribute.Value));
+                        break;
                     default:
                         goals.Add(new Compound("put_attr", variable, new Atom(attribute.Module), attribute.Value));
                         break;
@@ -90,21 +100,36 @@ internal static class AttributeBuiltins
         ? context.IsUnifiable(waiting.ArgumentSpan[0], waiting.ArgumentSpan[1]) ? waiting : null
         : context.Resolve(waiting.ArgumentSpan[2]) is Var ? new Compound("when", waiting.ArgumentSpan[0], waiting.ArgumentSpan[1]) : null;
 
-    private static List<Var> Attributed(PredicateContext context, IEnumerable<Term> terms)
+    // The variables with attributes in some terms, and those that they lead to. "wanted" gets those that are not found only through constraints that can be said without them.
+    private static List<Var> Attributed(PredicateContext context, IEnumerable<Term> terms, HashSet<Var>? wanted = null)
     {
         var found = new List<Var>();
         var seen = new HashSet<Var>(ReferenceEqualityComparer.Instance);
         var pending = new Queue<Term>(terms);
-        while (pending.TryDequeue(out var term))
+        var later = new Queue<Term>();
+        var isDirect = true;
+        while (true)
         {
+            if (!pending.TryDequeue(out var term))
+            {
+                isDirect = false;
+                if (!later.TryDequeue(out term))
+                {
+                    break;
+                }
+            }
             foreach (var variable in TermWalker.CollectVariables(TermWalker.MapWithCycles(term, Bindings.Resolve, static variable => variable)))
             {
                 if (variable is { Value: null, Attributes: not null } && seen.Add(variable))
                 {
                     found.Add(variable);
+                    if (isDirect)
+                    {
+                        wanted?.Add(variable);
+                    }
                     for (var attribute = variable.Attributes; attribute is not null; attribute = attribute.Next)
                     {
-                        pending.Enqueue(attribute.Value);
+                        (context.Engine.AttributeModules.TryGetValue(attribute.Module, out var module) && module.LeavesOut ? later : pending).Enqueue(attribute.Value);
                     }
                 }
             }
@@ -119,5 +144,5 @@ internal static class AttributeBuiltins
         var other => throw PrologErrors.TypeError("atom", context.ResolveDeep(other)),
     };
 
-    private static PrologException UninstantiationError(Term culprit) => new(new Compound("error", new Compound("uninstantiation_error", culprit), new Var("_"))) { IsOfTheEngine = true };
+    public static PrologException UninstantiationError(Term culprit) => new(new Compound("error", new Compound("uninstantiation_error", culprit), new Var("_"))) { IsOfTheEngine = true };
 }

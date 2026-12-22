@@ -122,7 +122,7 @@ internal static class AtomBuiltins
         var atom = context.Resolve(arguments[0]);
         return atom switch
         {
-            Atom or Integer or Float or PrologString => context.Unify(arguments[1], ToList(Text.OfAtomic(atom)!, kind)),
+            Atom or Integer or Rational or Float or PrologString => context.Unify(arguments[1], ToList(Text.OfAtomic(atom)!, kind)),
             Var => context.Unify(atom, new Atom(FromList(context, arguments[1], kind))),
             _ => throw PrologErrors.TypeError("atom", context.ResolveDeep(atom)),
         };
@@ -141,7 +141,7 @@ internal static class AtomBuiltins
 
     private static bool NumberText(PredicateContext context, IReadOnlyList<Term> arguments, TextKind kind)
     {
-        if (context.Resolve(arguments[0]) is not (Var or Integer or Float) and var notNumber)
+        if (context.Resolve(arguments[0]) is not (Var or Integer or Rational or Float) and var notNumber)
         {
             throw PrologErrors.TypeError("number", context.ResolveDeep(notNumber));
         }
@@ -153,13 +153,13 @@ internal static class AtomBuiltins
         return context.Resolve(arguments[0]) switch
         {
             Integer integer => context.Unify(arguments[1], ToList(integer.Value.ToString(CultureInfo.InvariantCulture), kind)),
-            Float number => context.Unify(arguments[1], ToList(number.ToString(), kind)),
+            (Rational or Float) and var number => context.Unify(arguments[1], ToList(number.ToString()!, kind)),
             Var => throw PrologErrors.InstantiationError(),
             var other => throw PrologErrors.TypeError("number", context.ResolveDeep(other)),
         };
     }
 
-    // Reads a number the way Prolog writes it, such as "42", "-7", "0x1F", or "1.5e10", with optional leading layout.
+    // Reads a number the way Prolog writes it, such as "42", "-7", "0x1F", "1r3", or "1.5e10", with optional leading layout.
     private static Term ParseNumber(string text)
     {
         var span = text.AsSpan().TrimStart();
@@ -172,6 +172,10 @@ internal static class AtomBuiltins
         {
             var value = double.Parse(span, NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent, CultureInfo.InvariantCulture);
             return double.IsFinite(value) ? new Float(negative ? -value : value) : throw PrologErrors.SyntaxError("illegal_number");
+        }
+        if (span.IndexOf('r') is > 0 and var line && !span[..line].ContainsAnyExceptInRange('0', '9') && line + 1 < span.Length && !span[(line + 1)..].ContainsAnyExceptInRange('0', '9'))
+        {
+            return ParseInteger(span[(line + 1)..], negative: false) is { IsZero: false } denominator ? Rational.Of(ParseInteger(span[..line], negative), denominator) : throw PrologErrors.SyntaxError("illegal_number");
         }
         return new Integer(ParseInteger(span, negative));
     }

@@ -160,6 +160,20 @@ public static class PrologSyntax
         SyntaxState.Of(engine).Output = output;
     }
 
+    /// <summary>
+    /// Sets what <c>label/1</c> and <c>labeling/2</c> of <c>library(clpfd)</c> hand a search over to when it turns out to be a hard one, such as a solver that learns from its mistakes.
+    /// </summary>
+    /// <param name="engine">The engine.</param>
+    /// <param name="search">The search, or <see langword="null"/> to have the engine do all of it.</param>
+    /// <param name="patience">After how many dead ends the engine lets the other search have a turn, and half of how many it takes after that for the next turn. Most searches are over long before that.</param>
+    public static void SetFiniteDomainSearch(this PrologEngine engine, FiniteDomainSearch? search, int patience = 2000)
+    {
+        ArgumentNullException.ThrowIfNull(engine);
+        var state = SyntaxState.Of(engine);
+        state.FiniteDomainSearch = search;
+        state.SearchPatience = patience;
+    }
+
     private static (SyntaxState State, ReadResult Read) ReadQuery(PrologEngine engine, string query)
     {
         ArgumentNullException.ThrowIfNull(engine);

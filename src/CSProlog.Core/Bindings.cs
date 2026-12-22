@@ -318,10 +318,14 @@ internal sealed class Bindings(PrologEngine engine)
                 return true;
             case (Integer integerA, Integer integerB):
                 return integerA.Value == integerB.Value;
+            case (Rational rationalA, Rational rationalB):
+                return rationalA.Equals(rationalB);
             case (Float floatA, Float floatB):
                 return floatA.Equals(floatB);
             case (PrologString textA, PrologString textB):
                 return textA.Text == textB.Text;
+            case (Opaque opaqueA, Opaque opaqueB):
+                return opaqueA.Equals(opaqueB);
             default:
                 return false;
         }

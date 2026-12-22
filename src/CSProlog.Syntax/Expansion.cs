@@ -155,7 +155,7 @@ internal sealed class Expansion(PrologEngine engine)
         ("," or ";" or "->" or "*->" or "forall", 2) => [0, 1],
         ("\\+" or "not" or "once" or "ignore" or "call", 1) => [0],
         ("findall" or "bagof" or "setof" or "aggregate_all", 3) => [1],
-        ("^", 2) => [1],
+        ("^" or "freeze" or "when", 2) => [1],
         ("catch", 3) => [0, 2],
         ("setup_call_cleanup", 3) => [0, 1, 2],
         ("call_cleanup", 2) => [0, 1],
