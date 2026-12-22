@@ -17,16 +17,22 @@ A change that differs from upstream on purpose is listed here with why, so that 
 
 Nothing here keeps up with upstream for its own sake. Look at what it has done when we want something it has, such as a fault fixed that we have too, and take that: one commit with `git cherry-pick -n`, or everything as below. What a change of upstream's would undo here is not taken.
 
-The last of upstream taken whole is **d974f84** (7.2.0, 2026-12-12). To take everything since, and then put its new commit in this line:
+The last of upstream taken whole is **d974f84** (7.2.0, 2026-12-12), and it is in this branch's history. To take everything since:
 
 ```
 git remote add upstream https://github.com/jsakamoto/CSharpProlog.git   # once
 git fetch upstream vnext7/main
 git switch -c merge-upstream origin/vnext/master
-git diff --binary d974f84 upstream/vnext7/main | git apply -3 --index
+git merge upstream/vnext7/main
 ```
 
-A patch rather than `git merge`, because this repository squashes its pull requests: a squash keeps the files and drops upstream's commits from the history, so git takes the engine of 2020 for the last thing the two have in common, and a merge from upstream conflicts (in 37 places for 7.2.0). The patch needs only the commit named above, so it works however a pull request is merged. `git diff --stat upstream/vnext7/main` afterwards shows what is different here.
+**Bring it in as a merge commit, never squashed.** A squash keeps the files and drops upstream's commits from the history, so git no longer knows that they are here, and the next merge conflicts over all of them: 37 places for 7.2.0, which came after 7.0.1 had been squashed. Our own work is squashed as everywhere else, which does no harm. The repository allows only squashed pull requests today, so either allow merge commits in its settings for that one or push the merge to `vnext/master` directly. If one is squashed all the same, the files are right and only the history is short; put it back with a commit that changes nothing, naming the commit of upstream's that was taken:
+
+```
+git merge -s ours <that commit>
+```
+
+`git diff --stat upstream/vnext7/main` afterwards shows what is different here.
 
 Conflicts come from what is listed above, and will be more the further the two lines part. If upstream has started using another .NET 11 API or C# 15 feature, back-port it the same way and add it to the list. Then, with only a .NET 10 SDK installed, check that the libraries and their tests still build and pass:
 
