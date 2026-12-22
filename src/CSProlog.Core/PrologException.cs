@@ -25,6 +25,9 @@ public class PrologException : Exception
     // An error made by throw/1 is the program's own, and stays as it was thrown.
     internal bool IsOfTheEngine { get; init; }
 
+    // The error with the values that its variables had when nothing caught it. They are gone after the query.
+    internal void Settle(Term errorTerm) => this.ErrorTerm = errorTerm;
+
     // Says which predicate the error came from, as SWI-Prolog does: error(type_error(evaluable, foo/0), context(is/2, _)).
     internal void AddContext(PredicateIndicator indicator)
     {

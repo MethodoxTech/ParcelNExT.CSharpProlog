@@ -176,17 +176,20 @@ public class TypeAndCompareTest
 
 public class VariableOrderTest
 {
-    // Without this, comparing new variables in a failure-driven loop would grow the table for the whole query.
+    // The age of a variable is a number that it has from the start, so comparing variables keeps nothing.
     [Test]
-    public void Backtracking_ForgetsTheOrderOfVariablesComparedAfterTheChoicePoint()
+    public void Variables_AreOrderedByAge()
     {
         var bindings = new Bindings(new PrologEngine());
-        var (x, y, z) = (new Var("X"), new Var("Y"), new Var("Z"));
-        bindings.GetVariableOrder(x).Is(0);
-        var mark = bindings.Mark;
-        bindings.GetVariableOrder(y).Is(1);
-        bindings.UndoTo(mark);
-        bindings.GetVariableOrder(z).Is(1);
-        bindings.GetVariableOrder(x).Is(0);
+        var (x, y) = (bindings.NewVariable(), bindings.NewVariable());
+        TermOrder.Compare(bindings, y, x).Is(1);
+        TermOrder.Compare(bindings, x, y).Is(-1);
+
+        // One that this query did not make has no age. Such variables come first, in the order in which they are first compared.
+        var (a, b) = (new Var("A"), new Var("B"));
+        TermOrder.Compare(bindings, b, a).Is(-1);
+        TermOrder.Compare(bindings, a, b).Is(1);
+        TermOrder.Compare(bindings, a, x).Is(-1);
+        bindings.Mark.Is(0);
     }
 }

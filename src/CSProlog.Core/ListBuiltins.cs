@@ -29,7 +29,7 @@ internal static class ListBuiltins
         var first = ListShape.Of(context, arguments[0]);
         if (first.IsProper)
         {
-            yield return context.Unify(arguments[2], ListShape.Build(first.Items, arguments[1]));
+            yield return context.Last(context.Unify(arguments[2], ListShape.Build(first.Items, arguments[1])));
             yield break;
         }
         if (!first.IsPartial)
@@ -42,8 +42,9 @@ internal static class ListBuiltins
         for (var length = first.Items.Count; whole.IsPartial || length <= whole.Items.Count; length++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            List<Term> items = [.. first.Items, .. FreshVariables(length - first.Items.Count)];
-            yield return context.Unify(arguments[0], ListShape.Build(items)) && context.Unify(arguments[2], ListShape.Build(items, arguments[1]));
+            List<Term> items = [.. first.Items, .. FreshVariables(context, length - first.Items.Count)];
+            var fits = context.Unify(arguments[0], ListShape.Build(items)) && context.Unify(arguments[2], ListShape.Build(items, arguments[1]));
+            yield return !whole.IsPartial && length == whole.Items.Count ? context.Last(fits) : fits;
         }
     }
 
@@ -54,13 +55,15 @@ internal static class ListBuiltins
         var current = context.Resolve(arguments[1]);
         while (current is Compound { IsListCell: true } cell)
         {
-            yield return context.Unify(arguments[0], cell.ArgumentSpan[0]);
-            current = context.Resolve(cell.ArgumentSpan[1]);
+            var rest = context.Resolve(cell.ArgumentSpan[1]);
+            var fits = context.Unify(arguments[0], cell.ArgumentSpan[0]);
+            yield return IsEnd(rest) ? context.Last(fits) : fits;
+            current = rest;
         }
         for (var skip = 0; current is Var; skip++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            yield return context.Unify(current, ListShape.Build([.. FreshVariables(skip), arguments[0]], new Var("_")));
+            yield return context.Unify(current, ListShape.Build([.. FreshVariables(context, skip), arguments[0]], context.NewVariable()));
         }
     }
 
@@ -69,6 +72,13 @@ internal static class ListBuiltins
         var current = context.Resolve(arguments[1]);
         while (current is Compound { IsListCell: true } cell)
         {
+            if (context.Bindings.HasAttributes && context.Bindings.IsUnifiable(arguments[0], cell.ArgumentSpan[0], out var isCertain) && !isCertain)
+            {
+                // An attribute can still object to this element, and then the next one has its turn.
+                return context.Continue(new Compound(";",
+                    new Compound("->", new Compound("=", arguments[0], cell.ArgumentSpan[0]), new Atom("true")),
+                    new Compound("memberchk", arguments[0], cell.ArgumentSpan[1])));
+            }
             if (context.Unify(arguments[0], cell.ArgumentSpan[0]))
             {
                 return true;
@@ -76,7 +86,7 @@ internal static class ListBuiltins
             context.CancellationToken.ThrowIfCancellationRequested();
             current = context.Resolve(cell.ArgumentSpan[1]);
         }
-        return current is Var && context.Unify(current, ListShape.Build([arguments[0]], new Var("_")));
+        return current is Var && context.Unify(current, ListShape.Build([arguments[0]], context.NewVariable()));
     }
 
     private static IEnumerable<bool> Length(PredicateContext context, IReadOnlyList<Term> arguments)
@@ -86,7 +96,7 @@ internal static class ListBuiltins
         BigInteger? wanted = length is Var ? null : TermBuiltins.RequireNonNegative(context, length);
         if (tail is Atom { Name: Atom.EmptyListName })
         {
-            yield return context.Unify(length, new Integer(known));
+            yield return context.Last(context.Unify(length, new Integer(known)));
             yield break;
         }
         if (tail is not Var)
@@ -99,13 +109,13 @@ internal static class ListBuiltins
             {
                 throw PrologErrors.ResourceError("memory");
             }
-            yield return wantedCount >= known && context.Unify(tail, ListShape.Build(FreshVariables((int)wantedCount - known)));
+            yield return context.Last(wantedCount >= known && context.Unify(tail, ListShape.Build(FreshVariables(context, (int)wantedCount - known))));
             yield break;
         }
         for (var count = known; ; count++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            yield return context.Unify(tail, ListShape.Build(FreshVariables(count - known))) && context.Unify(length, new Integer(count));
+            yield return context.Unify(tail, ListShape.Build(FreshVariables(context, count - known))) && context.Unify(length, new Integer(count));
         }
     }
 
@@ -126,7 +136,7 @@ internal static class ListBuiltins
                 {
                     if (i == position)
                     {
-                        yield return context.Unify(arguments[2], cell.ArgumentSpan[0]);
+                        yield return context.Last(context.Unify(arguments[2], cell.ArgumentSpan[0]));
                         yield break;
                     }
                     i++;
@@ -134,14 +144,16 @@ internal static class ListBuiltins
                 }
                 if (current is Var && position <= int.MaxValue)
                 {
-                    yield return context.Unify(current, ListShape.Build([.. FreshVariables((int)position - i), arguments[2]], new Var("_")));
+                    yield return context.Last(context.Unify(current, ListShape.Build([.. FreshVariables(context, (int)position - i), arguments[2]], context.NewVariable())));
                 }
                 break;
             case Var:
                 for (var j = 0; current is Compound { IsListCell: true } cell; j++)
                 {
-                    yield return context.Unify(arguments[2], cell.ArgumentSpan[0]) && context.Unify(index, new Integer(j + origin));
-                    current = context.Resolve(cell.ArgumentSpan[1]);
+                    var rest = context.Resolve(cell.ArgumentSpan[1]);
+                    var fits = context.Unify(arguments[2], cell.ArgumentSpan[0]) && context.Unify(index, new Integer(j + origin));
+                    yield return IsEnd(rest) ? context.Last(fits) : fits;
+                    current = rest;
                 }
                 break;
             default:
@@ -160,12 +172,13 @@ internal static class ListBuiltins
         }
         if (last is not null && current is Var or Atom { Name: Atom.EmptyListName })
         {
-            yield return context.Unify(current, new Atom(Atom.EmptyListName)) && context.Unify(arguments[1], last);
+            var fits = context.Unify(current, new Atom(Atom.EmptyListName)) && context.Unify(arguments[1], last);
+            yield return IsEnd(current) ? context.Last(fits) : fits;
         }
         for (var skip = 0; current is Var; skip++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            yield return context.Unify(current, ListShape.Build([.. FreshVariables(skip), arguments[1]]));
+            yield return context.Unify(current, ListShape.Build([.. FreshVariables(context, skip), arguments[1]]));
         }
     }
 
@@ -177,7 +190,8 @@ internal static class ListBuiltins
             for (var i = 0; i < list.Items.Count; i++)
             {
                 List<Term> rest = [.. list.Items[..i], .. list.Items[(i + 1)..]];
-                yield return context.Unify(arguments[0], list.Items[i]) && context.Unify(arguments[2], ListShape.Build(rest));
+                var fits = context.Unify(arguments[0], list.Items[i]) && context.Unify(arguments[2], ListShape.Build(rest));
+                yield return i == list.Items.Count - 1 ? context.Last(fits) : fits;
             }
             yield break;
         }
@@ -193,7 +207,8 @@ internal static class ListBuiltins
         for (var i = 0; i <= rest2.Items.Count; i++)
         {
             List<Term> candidate = [.. rest2.Items[..i], arguments[0], .. rest2.Items[i..]];
-            yield return context.Unify(arguments[1], ListShape.Build(candidate));
+            var fits = context.Unify(arguments[1], ListShape.Build(candidate));
+            yield return i == rest2.Items.Count ? context.Last(fits) : fits;
         }
     }
 
@@ -217,5 +232,7 @@ internal static class ListBuiltins
         return context.Unify(arguments[1], ListShape.Build(sorted.Cast<Term>()));
     }
 
-    private static IEnumerable<Term> FreshVariables(int count) => Enumerable.Range(0, count).Select(_ => (Term)new Var("_"));
+    private static bool IsEnd(Term rest) => rest is Atom { Name: Atom.EmptyListName };
+
+    private static IEnumerable<Term> FreshVariables(PredicateContext context, int count) => Enumerable.Range(0, count).Select(_ => (Term)context.NewVariable());
 }

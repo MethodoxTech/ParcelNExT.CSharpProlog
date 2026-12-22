@@ -84,23 +84,24 @@ internal static class TextBuiltins
         if (first is not null && second is not null)
         {
             var whole = context.Resolve(arguments[2]);
-            yield return whole is Var ? context.Unify(whole, make(first + second)) : Text.OfAtomic(whole) == first + second;
+            yield return context.Last(whole is Var ? context.Unify(whole, make(first + second)) : Text.OfAtomic(whole) == first + second);
             yield break;
         }
         var text = Text.Require(context, arguments[2], lists: false);
         if (first is not null)
         {
-            yield return text.StartsWith(first, StringComparison.Ordinal) && context.Unify(arguments[1], make(text[first.Length..]));
+            yield return context.Last(text.StartsWith(first, StringComparison.Ordinal) && context.Unify(arguments[1], make(text[first.Length..])));
             yield break;
         }
         if (second is not null)
         {
-            yield return text.EndsWith(second, StringComparison.Ordinal) && context.Unify(arguments[0], make(text[..^second.Length]));
+            yield return context.Last(text.EndsWith(second, StringComparison.Ordinal) && context.Unify(arguments[0], make(text[..^second.Length])));
             yield break;
         }
         foreach (var start in AtomBuiltins.RuneStarts(text))
         {
-            yield return context.Unify(arguments[0], make(text[..start])) && context.Unify(arguments[1], make(text[start..]));
+            var fits = context.Unify(arguments[0], make(text[..start])) && context.Unify(arguments[1], make(text[start..]));
+            yield return start == text.Length ? context.Last(fits) : fits;
         }
     }
 
@@ -233,7 +234,7 @@ internal static class TextBuiltins
             var rune = Text.Character(character) ?? throw PrologErrors.TypeError("character", context.ResolveDeep(character));
             foreach (var answer in TypesOf(rune))
             {
-                yield return answer;
+                yield return type is Var ? answer : context.Last(answer);
             }
             yield break;
         }

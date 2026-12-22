@@ -60,8 +60,8 @@ internal static class TermWalker
         => Map(term, resolve, mapVar, new Expanding(keepCycles: false));
 
     // Like Map, but a cyclic term ends in the variable that it goes back to, so the value of X after X = f(X) is f(X).
-    public static Term MapWithCycles(Term term, Func<Term, Term> resolve)
-        => Map(term, resolve, static variable => variable, new Expanding(keepCycles: true));
+    public static Term MapWithCycles(Term term, Func<Term, Term> resolve, Func<Var, Term> mapVar)
+        => Map(term, resolve, mapVar, new Expanding(keepCycles: true));
 
     // The bound variables on the way from the top to the term being mapped. Meeting one again means that the term is cyclic.
     private sealed class Expanding(bool keepCycles)
@@ -87,7 +87,7 @@ internal static class TermWalker
         }
         if (!expanding.Enter(variable))
         {
-            return variable;
+            return mapVar(variable);
         }
         try
         {

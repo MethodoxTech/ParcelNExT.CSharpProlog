@@ -92,7 +92,7 @@ public class TraceTest
         var x = new Var("X");
         engine.Solve(C("between", I(1), I(2), x)).Count().Is(2);
         events.Is("Call 1 between(1, 2, X)", "Exit 1 between(1, 2, 1)", "Redo 1 between(1, 2, X)", "Exit 1 between(1, 2, 2)",
-            "Redo 1 between(1, 2, X)", "Fail 1 between(1, 2, X)");
+            "Fail 1 between(1, 2, X)");
     }
 
     [Test]

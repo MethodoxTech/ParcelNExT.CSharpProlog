@@ -3,91 +3,168 @@ namespace CSProlog;
 /// <summary>
 /// The variable bindings of one running query, with a trail to undo them on backtracking.
 /// </summary>
+/// <remarks>
+/// <para>A variable holds its own value, so a value that nothing can reach any more is garbage like everything else, and a program that loops
+/// for ever holds no more memory than one that has just begun.</para>
+/// <para>The trail records only what backtracking could need: a variable made after the newest choice point is gone when that is gone back to,
+/// so binding it needs no entry. <see cref="Protect"/> says how old the newest choice point is.</para>
+/// </remarks>
 internal sealed class Bindings(PrologEngine engine)
 {
-    private readonly Dictionary<Var, Term> values = new(ReferenceEqualityComparer.Instance);
-    // A variable that was bound or got its place in the variable order, or a global variable that was set. All are undone on backtracking.
-    private readonly List<(object Item, bool IsOrder)> trail = [];
-    private readonly Stack<(Term Left, Term Right)> pending = [];
+    private const long NoChoicePoint = long.MinValue;
+
+    // The items are a Var that was bound, an AttributeChange, or a GlobalSet.
+    private readonly List<object> trail = [];
+    private readonly Stack<(Compound Left, Compound Right)> pending = [];
     private readonly Stack<Term> occursPending = [];
-    private readonly Dictionary<Var, long> variableOrder = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, Term> globals = [];
+    private long lastSerial;
+    private long lastAdopted = NoChoicePoint;
+    private long protectedSerial = NoChoicePoint;
+
+    // Set while something needs every binding on the trail, to undo it without going back to a choice point.
+    private bool recordsAll;
 
     public int Mark => this.trail.Count;
 
-    public Term Resolve(Term term)
+    // The serial number of the newest variable.
+    public long LastSerial => this.lastSerial;
+
+    // Whether this query has used attributes, so that copying a term has to look for them.
+    public bool HasAttributes { get; private set; }
+
+    // The attributed variables that were bound since the machine last looked: their attributes, and what each was bound to.
+    public List<(Attribute Attributes, Term Value)> Woken { get; } = [];
+
+    public Var NewVariable() => Var.Create(++this.lastSerial);
+
+    public Var NewVariable(Var original) => Var.CreateFresh(original, ++this.lastSerial);
+
+    // The newest choice point was made when this was the newest variable. Null says that there is no choice point.
+    public void Protect(long? serial) => this.protectedSerial = serial ?? NoChoicePoint;
+
+    public static Term Resolve(Term term)
     {
-        while (term is Var variable && this.values.TryGetValue(variable, out var value))
+        while (term is Var { Value: { } value })
         {
             term = value;
         }
         return term;
     }
 
-    public Term ResolveDeep(Term term) => TermWalker.Map(term, this.Resolve, static variable => variable);
+    public Term ResolveDeep(Term term) => TermWalker.Map(term, Resolve, static variable => variable);
 
-    // Like ResolveDeep, but unbound variables become fresh ones, as ISO requires for the ball of throw/1.
-    // The variables of "shared" stay as they are.
-    public Term CopyResolved(Term term, IEnumerable<Var>? shared = null)
+    // Like ResolveDeep, but unbound variables become fresh ones, as ISO requires for the ball of throw/1. The variables of "shared" stay as they are.
+    // With "attributes", a copy of an attributed variable gets copies of its attributes.
+    public Term CopyResolved(Term term, IEnumerable<Var>? shared = null, bool attributes = false)
     {
         var fresh = new Dictionary<Var, Var>(ReferenceEqualityComparer.Instance);
         foreach (var variable in shared ?? [])
         {
             fresh[variable] = variable;
         }
-        return TermWalker.Map(term, this.Resolve, variable =>
+        var attributed = attributes && this.HasAttributes ? new Queue<Var>() : null;
+        var copy = TermWalker.Map(term, Resolve, Copy);
+
+        // An attribute can lead to more variables, and back to its own, so the copies are made first and get their attributes one by one.
+        while (attributed is not null && attributed.TryDequeue(out var original))
+        {
+            fresh[original].Attributes = CopyAttributes(original.Attributes);
+        }
+        return copy;
+
+        Term Copy(Var variable)
         {
             if (!fresh.TryGetValue(variable, out var renamed))
             {
-                renamed = Var.CreateFresh(variable);
+                renamed = this.NewVariable(variable);
                 fresh.Add(variable, renamed);
+                if (variable.Attributes is not null)
+                {
+                    attributed?.Enqueue(variable);
+                }
             }
             return renamed;
-        });
+        }
+
+        Attribute? CopyAttributes(Attribute? list) => list is null ? null : new(list.Module, TermWalker.Map(list.Value, Resolve, Copy), CopyAttributes(list.Next));
     }
 
-    // Variables are ordered by when this query first compared them. ISO only asks for a fixed order.
-    // Backtracking forgets the order of variables first compared after the choice point, so a failure-driven loop does not grow it.
+    // Variables are ordered by age. One whose age is not known comes before all others, in the order in which the query first compares them.
     public long GetVariableOrder(Var variable)
     {
-        if (!this.variableOrder.TryGetValue(variable, out var order))
+        if (variable.Serial == 0)
         {
-            order = this.variableOrder.Count;
-            this.variableOrder.Add(variable, order);
-            this.trail.Add((variable, true));
+            variable.Serial = ++this.lastAdopted;
         }
-        return order;
+        return variable.Serial;
     }
 
-    // Tells whether the terms unify, and leaves no bindings behind.
-    public bool IsUnifiable(Term left, Term right)
+    // Tells whether the terms unify, and leaves no bindings behind. "isCertain" is false when an attribute could still object.
+    public bool IsUnifiable(Term left, Term right, out bool isCertain)
     {
         var mark = this.Mark;
-        var unifiable = this.Unify(left, right);
+        this.recordsAll = true;
+        var unifiable = this.UnifyRecorded(left, right, engine.OccursCheck);
+        this.recordsAll = false;
+        isCertain = !unifiable || this.Woken.Count == 0;
         this.UndoTo(mark);
+        this.Woken.Clear();
         return unifiable;
+    }
+
+    // The bindings that would make the terms equal, as Variable = Value, or null when nothing would.
+    public List<Term>? FindUnifier(Term left, Term right)
+    {
+        var mark = this.Mark;
+        this.recordsAll = true;
+        var unifiable = this.UnifyRecorded(left, right, occursCheck: false);
+        this.recordsAll = false;
+        List<Term>? unifier = unifiable ? [.. this.trail.Skip(mark).OfType<Var>().Select(static variable => new Compound("=", variable, variable.Value!))] : null;
+        this.UndoTo(mark);
+        this.Woken.Clear();
+        return unifier;
     }
 
     public void UndoTo(int mark)
     {
         for (var i = this.trail.Count - 1; i >= mark; i--)
         {
-            var (item, isOrder) = this.trail[i];
-            if (item is not Var variable)
+            switch (this.trail[i])
             {
-                var (name, previous) = (GlobalSet)item;
-                this.RestoreGlobal(name, previous);
-            }
-            else if (isOrder)
-            {
-                this.variableOrder.Remove(variable);
-            }
-            else
-            {
-                this.values.Remove(variable);
+                case Var variable:
+                    variable.Value = null;
+                    break;
+                case AttributeChange change:
+                    change.Variable.Attributes = change.Previous;
+                    break;
+                case GlobalSet set:
+                    this.RestoreGlobal(set.Name, set.Previous);
+                    break;
             }
         }
         this.trail.RemoveRange(mark, this.trail.Count - mark);
+    }
+
+    // Drops the entries since the mark that no choice point needs, after a choice point is gone. Each entry is looked at once for each
+    // choice point that was made before it and is gone, so a loop with a cut in it does not go over them again and again.
+    public void Tidy(int mark)
+    {
+        if (this.protectedSerial == NoChoicePoint)
+        {
+            this.trail.Clear();
+            return;
+        }
+        var kept = mark;
+        for (var i = mark; i < this.trail.Count; i++)
+        {
+            var item = this.trail[i];
+            if (item switch { Var variable => variable.Serial, AttributeChange change => change.Variable.Serial, _ => NoChoicePoint } <= this.protectedSerial)
+            {
+                this.trail[kept++] = item;
+            }
+        }
+        this.trail.RemoveRange(kept, this.trail.Count - kept);
     }
 
     // The global variables that b_setval/2 set in this query. Those of nb_setval/2 belong to the engine.
@@ -95,7 +172,7 @@ internal sealed class Bindings(PrologEngine engine)
 
     public void SetGlobal(string name, Term? value)
     {
-        this.trail.Add((new GlobalSet(name, this.GetGlobal(name)), false));
+        this.trail.Add(new GlobalSet(name, this.GetGlobal(name)));
         this.RestoreGlobal(name, value);
     }
 
@@ -111,52 +188,143 @@ internal sealed class Bindings(PrologEngine engine)
         }
     }
 
-    private sealed record GlobalSet(string Name, Term? Previous);
+    // A null value takes the attribute away.
+    public void SetAttribute(Var variable, string module, Term? value)
+    {
+        this.HasAttributes = true;
+        if (variable.Serial <= this.protectedSerial)
+        {
+            this.trail.Add(new AttributeChange(variable, variable.Attributes));
+        }
+        variable.Attributes = Attribute.With(variable.Attributes, module, value);
+    }
 
     // Leaves no bindings behind when it fails. With the occurs check, a variable is never bound to a term that contains it.
     // Without "occursCheck", the engine setting decides, read on every call so that a change takes effect right away.
     public bool Unify(Term left, Term right, bool? occursCheck = null)
     {
-        var check = occursCheck ?? engine.OccursCheck;
         var mark = this.Mark;
+        this.recordsAll = true;
+        var unified = this.UnifyRecorded(left, right, occursCheck ?? engine.OccursCheck);
+        this.recordsAll = false;
+        if (!unified)
+        {
+            this.UndoTo(mark);
+            this.Woken.Clear();
+        }
+        else if (this.trail.Count > mark)
+        {
+            this.Tidy(mark);
+        }
+        return unified;
+    }
+
+    // Unifies a goal with the head of a clause. When it fails, the caller goes back to a choice point, or to the mark it has, so it leaves its bindings.
+    public bool UnifyHead(Term goal, Term head) => this.UnifyRecorded(goal, head, engine.OccursCheck);
+
+    // Matches a goal with the head of a rule Head => Body, which may bind only the variables of the head, those that are newer than "serial".
+    public bool MatchHead(Term goal, Term head, long serial)
+    {
+        var mark = this.Mark;
+        this.recordsAll = true;
+        var unified = this.UnifyRecorded(goal, head, occursCheck: false);
+        this.recordsAll = false;
+        for (var i = mark; unified && i < this.trail.Count; i++)
+        {
+            unified = this.trail[i] is Var variable && variable.Serial > serial;
+        }
+        if (!unified)
+        {
+            this.UndoTo(mark);
+            this.Woken.Clear();
+        }
+        else
+        {
+            this.Tidy(mark);
+        }
+        return unified;
+    }
+
+    private bool UnifyRecorded(Term left, Term right, bool occursCheck)
+    {
         this.pending.Clear();
-        this.pending.Push((left, right));
+        if (!this.UnifyOne(left, right, occursCheck))
+        {
+            return false;
+        }
         var pairs = default(TermPairs);
         while (this.pending.TryPop(out var pair))
         {
-            var a = this.Resolve(pair.Left);
-            var b = this.Resolve(pair.Right);
-            if (ReferenceEquals(a, b))
+            if (!pairs.Add(pair.Left, pair.Right))
             {
                 continue;
             }
-            if (a is Var variableA && (!check || !this.Occurs(variableA, b)))
+            var argumentsA = pair.Left.ArgumentSpan;
+            var argumentsB = pair.Right.ArgumentSpan;
+            for (var i = 0; i < argumentsA.Length; i++)
             {
-                this.Bind(variableA, b);
-                continue;
-            }
-            if (b is Var variableB && (!check || !this.Occurs(variableB, a)))
-            {
-                this.Bind(variableB, a);
-                continue;
-            }
-            var matched = (a, b) switch
-            {
-                (Atom atomA, Atom atomB) => atomA.Name == atomB.Name,
-                (Integer integerA, Integer integerB) => integerA.Value == integerB.Value,
-                (Float floatA, Float floatB) => floatA.Equals(floatB),
-                (PrologString textA, PrologString textB) => textA.Text == textB.Text,
-                (Compound compoundA, Compound compoundB) => !pairs.Add(compoundA, compoundB) || this.PushArguments(compoundA, compoundB),
-                _ => false,
-            };
-            if (!matched)
-            {
-                this.pending.Clear();
-                this.UndoTo(mark);
-                return false;
+                if (!this.UnifyOne(argumentsA[i], argumentsB[i], occursCheck))
+                {
+                    return false;
+                }
             }
         }
         return true;
+    }
+
+    // Compounds that could be equal wait on the stack for their arguments.
+    private bool UnifyOne(Term left, Term right, bool occursCheck)
+    {
+        var a = Resolve(left);
+        var b = Resolve(right);
+        if (ReferenceEquals(a, b))
+        {
+            return true;
+        }
+        if (a is Var variableA)
+        {
+            // The younger variable is bound to the older one, which others are more likely to know, and a plain one to one that has attributes.
+            if (b is Var variableB && (variableA.Attributes is not null ? variableB.Attributes is null : variableB.Attributes is null && variableB.Serial > variableA.Serial))
+            {
+                this.Bind(variableB, variableA);
+                return true;
+            }
+            if (!occursCheck || !this.Occurs(variableA, b))
+            {
+                this.Bind(variableA, b);
+                return true;
+            }
+            return false;
+        }
+        if (b is Var variable)
+        {
+            if (!occursCheck || !this.Occurs(variable, a))
+            {
+                this.Bind(variable, a);
+                return true;
+            }
+            return false;
+        }
+        switch (a, b)
+        {
+            case (Atom atomA, Atom atomB):
+                return atomA.Name == atomB.Name;
+            case (Compound compoundA, Compound compoundB):
+                if (compoundA.ArgumentSpan.Length != compoundB.ArgumentSpan.Length || compoundA.Name != compoundB.Name)
+                {
+                    return false;
+                }
+                this.pending.Push((compoundA, compoundB));
+                return true;
+            case (Integer integerA, Integer integerB):
+                return integerA.Value == integerB.Value;
+            case (Float floatA, Float floatB):
+                return floatA.Equals(floatB);
+            case (PrologString textA, PrologString textB):
+                return textA.Text == textB.Text;
+            default:
+                return false;
+        }
     }
 
     // Called for each binding when the occurs check is on, so it reuses one stack.
@@ -167,7 +335,7 @@ internal sealed class Bindings(PrologEngine engine)
         pending.Push(term);
         while (pending.TryPop(out var current))
         {
-            switch (this.Resolve(current))
+            switch (Resolve(current))
             {
                 case Var other when ReferenceEquals(other, variable):
                     return true;
@@ -184,22 +352,18 @@ internal sealed class Bindings(PrologEngine engine)
 
     private void Bind(Var variable, Term value)
     {
-        this.values[variable] = value;
-        this.trail.Add((variable, false));
+        if (variable.Attributes is { } attributes)
+        {
+            this.Woken.Add((attributes, value));
+        }
+        variable.Value = value;
+        if (this.recordsAll || variable.Serial <= this.protectedSerial)
+        {
+            this.trail.Add(variable);
+        }
     }
 
-    private bool PushArguments(Compound a, Compound b)
-    {
-        var argumentsA = a.ArgumentSpan;
-        var argumentsB = b.ArgumentSpan;
-        if (a.Name != b.Name || argumentsA.Length != argumentsB.Length)
-        {
-            return false;
-        }
-        for (var i = argumentsA.Length - 1; i >= 0; i--)
-        {
-            this.pending.Push((argumentsA[i], argumentsB[i]));
-        }
-        return true;
-    }
+    private sealed record AttributeChange(Var Variable, Attribute? Previous);
+
+    private sealed record GlobalSet(string Name, Term? Previous);
 }

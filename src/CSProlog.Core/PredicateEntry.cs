@@ -1,5 +1,3 @@
-using System.Collections.Immutable;
-
 namespace CSProlog;
 
 /// <summary>
@@ -40,8 +38,8 @@ internal sealed class UserPredicate : PredicateEntry
     // Only predicate_property/2 asks. The engine lets every predicate of the user's change.
     public bool IsDynamic { get; set; }
 
-    // Immutable, so a running call keeps the set of clauses it started with (the logical update view).
-    public ImmutableList<Clause> Clauses { get; set; } = [];
+    // A running call keeps the set of clauses it started with (the logical update view).
+    public ClauseList Clauses { get; } = new();
 }
 
 /// <summary>
@@ -49,7 +47,7 @@ internal sealed class UserPredicate : PredicateEntry
 /// </summary>
 internal sealed class LibraryPredicate : PredicateEntry
 {
-    public LibraryPredicate(string name, ImmutableList<Clause> clauses)
+    public LibraryPredicate(string name, ClauseList clauses)
     {
         this.Name = name;
         this.Clauses = clauses;
@@ -59,7 +57,7 @@ internal sealed class LibraryPredicate : PredicateEntry
     // The private name, which the heads of the clauses have. A program calls the predicate by its public name.
     public string Name { get; }
 
-    public ImmutableList<Clause> Clauses { get; }
+    public ClauseList Clauses { get; }
 }
 
 /// <summary>

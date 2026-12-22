@@ -63,9 +63,9 @@ internal static class SyntaxBuiltins
         {
             if (entry is UserPredicate { Clauses.IsEmpty: false } predicate && selected(indicator))
             {
-                foreach (var clause in predicate.Clauses)
+                foreach (var clause in predicate.Clauses.ToArray())
                 {
-                    OutputBuiltins.Print(context, ClauseText(state, clause.Head, clause.Body));
+                    OutputBuiltins.Print(context, ClauseText(state, clause.Head, clause.Body, clause.Commit));
                 }
                 OutputBuiltins.NewLine(context);
             }
@@ -75,13 +75,17 @@ internal static class SyntaxBuiltins
 
     // The clause as listing/1 shows it, with the end of the line.
     // Variables are named A, B, C, and so on, or _ when they appear only once, as other Prolog systems list them.
-    public static string ClauseText(SyntaxState state, Term head, Term body)
+    public static string ClauseText(SyntaxState state, Term head, Term body, Commitment commit = Commitment.None)
     {
         var newLine = state.Output.NewLine;
         var writer = new TermWriter(state.Operators, WriteOptions.Writeq, NameVariables(head, body));
-        return body is Atom { Name: "true" }
+        if (commit is Commitment.AfterGuard && body is Compound guarded)
+        {
+            (head, body) = (new Compound(",", head, guarded.ArgumentSpan[0]), guarded.ArgumentSpan[1]);
+        }
+        return body is Atom { Name: "true" } && commit is Commitment.None
             ? writer.Format(head) + "." + newLine
-            : writer.Format(head) + " :-" + newLine + string.Join("," + newLine, Conjuncts(body).Select(goal => "    " + writer.Format(goal, 999))) + "." + newLine;
+            : writer.Format(head) + (commit is Commitment.None ? " :-" : " =>") + newLine + string.Join("," + newLine, Conjuncts(body).Select(goal => "    " + writer.Format(goal, 999))) + "." + newLine;
     }
 
     // Names variables A, B, C, and so on, in the order they appear. A variable that appears only once is written as _.

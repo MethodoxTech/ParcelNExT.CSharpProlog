@@ -425,6 +425,65 @@ order_rows_([Order|Orders], I, Rows0, Rows) :-
 with_key_([], _, []).
 with_key_([Keys-Vs|Rows], I, [Key-(Keys-Vs)|Keyed]) :- nth1(I, Keys, Key), !, with_key_(Rows, I, Keyed).
 
+% ---- Goals that wait for a variable ----
+%
+% An attribute of a variable holds what waits for it: for freeze the goal, and for dif and when a list of dif(X, Y) or of when(Condition, Goal, Done).
+% attr_hook_/3 is asked when the variable is bound, with the attribute and with what it is bound to.
+
+freeze(V, Goal) :- var(V), !, freeze_(V, Goal).
+freeze(_, Goal) :- call(Goal).
+freeze_(V, Goal) :- ( get_attr(V, freeze, Goal0) -> put_attr(V, freeze, (Goal0, Goal)) ; put_attr(V, freeze, Goal) ).
+
+dif(X, Y) :- dif_(X, Y, dif(X, Y)).
+% While the two could still become equal, one of the bindings that this would take is watched. Without that one they are different.
+dif_(X, Y, Dif) :-
+    (   unifiable(X, Y, Unifier)
+    ->  Unifier = [A = B|_], watch_(A, dif, Dif), ( var(B) -> watch_(B, dif, Dif) ; true )
+    ;   true
+    ).
+
+when(Condition, Goal) :- when_check_(Condition), when_(Condition, Goal, when(Condition, Goal, _)).
+when_(Condition, Goal, When) :-
+    when_waits_(Condition, Vs),
+    (   Vs == [] -> arg(3, When, done), call(Goal)
+    ;   when_watch_(Vs, When)
+    ).
+when_watch_([], _).
+when_watch_([V|Vs], When) :- watch_(V, when, When), when_watch_(Vs, When).
+
+when_check_(C) :- var(C), !, throw(error(instantiation_error, _)).
+when_check_(nonvar(_)) :- !.
+when_check_(ground(_)) :- !.
+when_check_(?=(_, _)) :- !.
+when_check_((A, B)) :- !, when_check_(A), when_check_(B).
+when_check_((A ; B)) :- !, when_check_(A), when_check_(B).
+when_check_(C) :- throw(error(domain_error(when_condition, C), _)).
+
+% The variables of which one has to be bound before the condition can hold. None when it holds.
+when_waits_(nonvar(X), Vs) :- ( nonvar(X) -> Vs = [] ; Vs = [X] ).
+when_waits_(ground(X), Vs) :- ( nonground(X, V) -> Vs = [V] ; Vs = [] ).
+when_waits_(?=(X, Y), Vs) :- ( unifiable(X, Y, [A = B|_]) -> ( var(B) -> Vs = [A, B] ; Vs = [A] ) ; Vs = [] ).
+when_waits_((A, B), Vs) :- when_waits_(A, Vs0), ( Vs0 == [] -> when_waits_(B, Vs) ; Vs = Vs0 ).
+when_waits_((A ; B), Vs) :-
+    when_waits_(A, As),
+    (   As == [] -> Vs = []
+    ;   when_waits_(B, Bs), ( Bs == [] -> Vs = [] ; append(As, Bs, Vs) )
+    ).
+
+watch_(V, Kind, Item) :-
+    (   get_attr(V, Kind, Items) -> ( watched_(Items, Item) -> true ; put_attr(V, Kind, [Item|Items]) )
+    ;   put_attr(V, Kind, [Item])
+    ).
+watched_([I|Is], Item) :- ( same_term(I, Item) -> true ; watched_(Is, Item) ).
+
+attr_hook_(freeze, Goal, Y) :- ( var(Y) -> freeze_(Y, Goal) ; call(Goal) ).
+attr_hook_(dif, Difs, _) :- dif_again_(Difs).
+attr_hook_(when, Whens, _) :- reverse(Whens, Oldest), when_again_(Oldest).
+dif_again_([]).
+dif_again_([Dif|Difs]) :- Dif = dif(X, Y), dif_(X, Y, Dif), dif_again_(Difs).
+when_again_([]).
+when_again_([When|Whens]) :- When = when(Condition, Goal, Done), ( nonvar(Done) -> true ; when_(Condition, Goal, When) ), when_again_(Whens).
+
 % ---- Checking arguments ----
 
 must_be(Type, X) :- ( nonvar(Type), has_type_(Type, X) -> true ; is_not_(Type, X) ).

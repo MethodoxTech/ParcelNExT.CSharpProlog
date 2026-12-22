@@ -27,7 +27,7 @@ internal sealed class OperatorTable
 
     public OperatorTable()
     {
-        this.Add(1200, "xfx", ":-", "-->");
+        this.Add(1200, "xfx", ":-", "-->", "=>");
         this.Add(1200, "fx", ":-", "?-");
         this.Add(1150, "fx", "dynamic", "discontiguous", "initialization", "multifile", "module_transparent", "meta_predicate");
         this.Add(1100, "xfy", ";", "|");

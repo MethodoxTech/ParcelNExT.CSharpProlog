@@ -18,6 +18,9 @@ internal static class CoreBuiltins
         engine.DefineControlConstruct("\\+", 1);
         engine.DefineControlConstruct("not", 1);
         engine.DefineControlConstruct("catch", 3);
+        engine.DefineControlConstruct("setup_call_cleanup", 3);
+        engine.DefineControlConstruct("call_cleanup", 2);
+        engine.DefineControlConstruct(":", 2);
         engine.DefineControlConstruct("once", 1);
         engine.DefineControlConstruct("ignore", 1);
         engine.DefineControlConstruct("forall", 2);
@@ -44,6 +47,7 @@ internal static class CoreBuiltins
         TraceBuiltins.Register(engine);
         TextBuiltins.Register(engine);
         EverydayBuiltins.Register(engine);
+        AttributeBuiltins.Register(engine);
     }
 
     private static bool Throw(PredicateContext context, IReadOnlyList<Term> arguments)
@@ -69,12 +73,13 @@ internal static class CoreBuiltins
         switch (value)
         {
             case Integer integer:
-                yield return low <= integer.Value && !(integer.Value > high);
+                yield return context.Last(low <= integer.Value && !(integer.Value > high));
                 break;
             case Var:
                 for (var i = low; !(i > high); i++)
                 {
-                    yield return context.Unify(value, new Integer(i));
+                    var fits = context.Unify(value, new Integer(i));
+                    yield return i == high ? context.Last(fits) : fits;
                 }
                 break;
             default:

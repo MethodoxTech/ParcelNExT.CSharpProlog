@@ -29,8 +29,7 @@ internal static class DatabaseBuiltins
 
     private static IEnumerable<bool> Retract(PredicateContext context, IReadOnlyList<Term> arguments)
     {
-        var (head, body) = PrologEngine.SplitClause(context.Resolve(arguments[0]));
-        head = context.Resolve(head);
+        var (head, body, _) = PrologEngine.SplitClause(arguments[0]);
         var indicator = PredicateIndicator.Of(head);
         if (!context.Engine.TryGetPredicate(indicator, out var entry))
         {
@@ -40,15 +39,20 @@ internal static class DatabaseBuiltins
         {
             throw PrologErrors.PermissionError("modify", "static_procedure", indicator.ToTerm());
         }
-        foreach (var clause in predicate.Clauses)
+        foreach (var (clause, isLast) in WithLast(predicate.Clauses.Candidates(head as Compound)))
         {
-            var (clauseHead, clauseBody) = clause.Rename();
+            // A clause that something else removed in the meantime is not there to retract any more.
+            if (clause.IsRemoved)
+            {
+                continue;
+            }
+            var (clauseHead, clauseBody) = clause.Rename(context.Bindings);
             var matched = context.Unify(head, clauseHead) && context.Unify(body, clauseBody);
             if (matched)
             {
-                predicate.Clauses = predicate.Clauses.Remove(clause, ReferenceEqualityComparer.Instance);
+                predicate.Clauses.Remove(clause);
             }
-            yield return matched;
+            yield return isLast ? context.Last(matched) : matched;
         }
     }
 
@@ -74,11 +78,11 @@ internal static class DatabaseBuiltins
         {
             throw PrologErrors.PermissionError("modify", "static_procedure", indicator.ToTerm());
         }
-        foreach (var clause in predicate.Clauses)
+        foreach (var clause in predicate.Clauses.Candidates(head as Compound).All())
         {
-            if (context.IsUnifiable(head, clause.Rename().Head))
+            if (context.IsUnifiable(head, clause.Rename(context.Bindings).Head))
             {
-                predicate.Clauses = predicate.Clauses.Remove(clause, ReferenceEqualityComparer.Instance);
+                predicate.Clauses.Remove(clause);
             }
         }
         return true;
@@ -120,10 +124,24 @@ internal static class DatabaseBuiltins
         {
             throw PrologErrors.PermissionError("access", "private_procedure", indicator.ToTerm());
         }
-        foreach (var clause in predicate.Clauses)
+        foreach (var (clause, isLast) in WithLast(predicate.Clauses.Candidates(head as Compound)))
         {
-            var (clauseHead, clauseBody) = clause.Rename();
-            yield return context.Unify(head, clauseHead) && context.Unify(body, clauseBody);
+            var (clauseHead, clauseBody) = clause.Rename(context.Bindings);
+            var matched = context.Unify(head, clauseHead) && context.Unify(body, clauseBody);
+            yield return isLast ? context.Last(matched) : matched;
+        }
+    }
+
+    // Each clause with whether it is the last one, after which nothing is left to come back for.
+    private static IEnumerable<(Clause Clause, bool IsLast)> WithLast(ClauseRange clauses)
+    {
+        var next = clauses.Start;
+        var clause = clauses.Next(ref next);
+        while (clause is not null)
+        {
+            var following = clauses.Next(ref next);
+            yield return (clause, following is null);
+            clause = following;
         }
     }
 

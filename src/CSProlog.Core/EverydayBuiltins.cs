@@ -228,7 +228,7 @@ internal static class EverydayBuiltins
         };
         var parts = asList
             ? ListShape.RequireProper(context, arguments[2]).ToArray()
-            : [.. Enumerable.Range(0, TermBuiltins.RequireNonNegativeInteger(context, arguments[2])).Select(_ => (Term)new Var("_"))];
+            : [.. Enumerable.Range(0, TermBuiltins.RequireNonNegativeInteger(context, arguments[2])).Select(_ => (Term)context.NewVariable())];
 
         // SWI-Prolog has compounds without arguments, foo(), and this engine does not.
         return parts.Length == 0 ? throw PrologErrors.DomainError("compound_with_arguments", new Atom(name)) : context.Unify(arguments[0], new Compound(name, parts));

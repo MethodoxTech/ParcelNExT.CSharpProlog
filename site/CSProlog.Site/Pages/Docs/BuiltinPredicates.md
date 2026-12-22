@@ -19,6 +19,8 @@ The predicates below behave as in ISO Prolog, unless the notes say something els
 | `true/0`, `fail/0`, `false/0` | |
 | `repeat/0` | Succeeds again each time it is backtracked into. Use a cut to leave the loop. |
 | `catch/3`, `throw/1` | |
+| `setup_call_cleanup/3`, `call_cleanup/2` | The cleanup runs once when the goal is done: when it has no more answers, fails, is cut, or throws, and also when the query is given up or stopped. |
+| `:/2` | `Module:Goal` runs the goal. All predicates share one space of names, so the module makes no difference. |
 
 ## All solutions
 
@@ -82,6 +84,18 @@ An integer and a float are compared by their exact values, so `1 =:= 1.0` is tru
 
 `arg/3` gives every argument in turn when the first argument is unbound. A term can be as deep as memory allows, except in a browser, where one that is too deep throws `resource_error(stack)`.
 
+## Goals that wait for a variable
+
+| Predicates | Notes |
+| --- | --- |
+| `freeze/2`, `frozen/2` | `freeze(X, Goal)` runs the goal as soon as `X` has a value. |
+| `dif/2` | The terms are different, and stay so: `dif(X, a), X = a` fails. |
+| `when/2` | `when(Condition, Goal)`, where the condition is `nonvar(X)`, `ground(T)`, `?=(X, Y)`, or several of them with `,` and `;`. |
+| `put_attr/3`, `get_attr/3`, `del_attr/2`, `attvar/1`, `term_attvars/2` | Attributes of variables. When the variable is bound, `Module:attr_unify_hook(Value, Other)` is called. |
+| `copy_term/3`, `copy_term_nat/2`, `unifiable/3` | |
+
+The name in `Module:attr_unify_hook` is given in the head of its clauses, or by `:- module(Name, [...])` at the start of the text. A solution whose variables still have something waiting says so: the answer to `dif(X, a)` is `dif(X, a)`.
+
 ## Database
 
 | Predicates | Notes |
@@ -95,6 +109,10 @@ An integer and a float are compared by their exact values, so `1 =:= 1.0` is tru
 | `dynamic/1`, `multifile/1` | Make a predicate with no clauses, so that a call fails instead of throwing an error. |
 
 All predicates defined by clauses can be changed with `assert` and `retract`. A running call sees the clauses that existed when it started.
+
+A call with a value in one of its first four arguments finds its clauses with an index, which the engine makes when it is first needed. Facts with 100,000 clauses are fine, whichever of these arguments is known.
+
+`Head => Body` and `Head, Guard => Body` are rules as in SWI-Prolog. The head must match without giving a value to a variable of the call, no other clause is tried after that, and a call that no rule matches is an error.
 
 ## Atoms and characters
 

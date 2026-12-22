@@ -24,7 +24,8 @@ internal static class TermBuiltins
 
         engine.DefineDeterministicPredicate("==", 2, static (context, arguments) => context.Compare(arguments[0], arguments[1]) == 0);
         engine.DefineDeterministicPredicate("\\==", 2, static (context, arguments) => context.Compare(arguments[0], arguments[1]) != 0);
-        engine.DefineDeterministicPredicate("\\=", 2, static (context, arguments) => !context.IsUnifiable(arguments[0], arguments[1]));
+        engine.DefineDeterministicPredicate("\\=", 2, static (context, arguments) => !context.Bindings.IsUnifiable(arguments[0], arguments[1], out var isCertain)
+            || (!isCertain && context.Continue(new Compound("\\+", new Compound("=", arguments[0], arguments[1])))));
         engine.DefineDeterministicPredicate("@<", 2, static (context, arguments) => context.Compare(arguments[0], arguments[1]) < 0);
         engine.DefineDeterministicPredicate("@>", 2, static (context, arguments) => context.Compare(arguments[0], arguments[1]) > 0);
         engine.DefineDeterministicPredicate("@=<", 2, static (context, arguments) => context.Compare(arguments[0], arguments[1]) <= 0);
@@ -34,7 +35,7 @@ internal static class TermBuiltins
         engine.DefineDeterministicPredicate("functor", 3, Functor);
         engine.DefineNondeterministicPredicate("arg", 3, Arg);
         engine.DefineDeterministicPredicate("=..", 2, Univ);
-        engine.DefineDeterministicPredicate("copy_term", 2, static (context, arguments) => context.Unify(context.CopyResolved(arguments[0]), arguments[1]));
+        engine.DefineDeterministicPredicate("copy_term", 2, static (context, arguments) => context.Unify(context.CopyResolved(arguments[0], attributes: true), arguments[1]));
         engine.DefineDeterministicPredicate("term_variables", 2, TermVariables);
     }
 
@@ -89,7 +90,7 @@ internal static class TermBuiltins
         }
         return name switch
         {
-            Atom atom => context.Unify(term, new Compound(atom.Name, [.. Enumerable.Range(0, arity).Select(_ => (Term)new Var("_"))])),
+            Atom atom => context.Unify(term, new Compound(atom.Name, [.. Enumerable.Range(0, arity).Select(_ => (Term)context.NewVariable())])),
             Compound => throw PrologErrors.TypeError("atomic", context.ResolveDeep(name)),
             _ => throw PrologErrors.TypeError("atom", name),
         };
@@ -112,7 +113,8 @@ internal static class TermBuiltins
             // Beyond ISO, which has an error here: every argument in turn.
             for (var i = 1; i <= compound.ArgumentSpan.Length; i++)
             {
-                yield return context.Unify(index, new Integer(i)) && context.Unify(arguments[2], compound.ArgumentSpan[i - 1]);
+                var fits = context.Unify(index, new Integer(i)) && context.Unify(arguments[2], compound.ArgumentSpan[i - 1]);
+                yield return i == compound.ArgumentSpan.Length ? context.Last(fits) : fits;
             }
             yield break;
         }
@@ -124,8 +126,8 @@ internal static class TermBuiltins
         {
             throw PrologErrors.DomainError("not_less_than_zero", integer);
         }
-        yield return integer.Value >= 1 && integer.Value <= compound.ArgumentSpan.Length
-            && context.Unify(arguments[2], compound.ArgumentSpan[(int)integer.Value - 1]);
+        yield return context.Last(integer.Value >= 1 && integer.Value <= compound.ArgumentSpan.Length
+            && context.Unify(arguments[2], compound.ArgumentSpan[(int)integer.Value - 1]));
     }
 
     private static bool Univ(PredicateContext context, IReadOnlyList<Term> arguments)
