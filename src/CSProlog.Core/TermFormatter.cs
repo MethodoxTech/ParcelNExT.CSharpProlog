@@ -17,12 +17,18 @@ internal static class TermFormatter
         return builder.ToString();
     }
 
-    public static string FormatAtomName(string name) => NeedsQuotes(name) ? Quote(name) : name;
+    public static string FormatAtomName(string name) => NeedsQuotes(name) ? Quote(name, '\'') : name;
+
+    public static string FormatString(string text) => Quote(text, '"');
 
     // The shortest digits that read back to the same value, always with a fraction, such as "1.0", "0.001", or "1.0e15".
     // .NET chooses when to use an exponent differently, so only the digits are taken from it.
     public static string FormatFloat(double value)
     {
+        if (!double.IsFinite(value))
+        {
+            return double.IsNaN(value) ? "nan" : value > 0 ? "inf" : "-inf";
+        }
         var text = value.ToString("R", CultureInfo.InvariantCulture);
         var negative = text.StartsWith('-');
         if (negative)
@@ -67,6 +73,11 @@ internal static class TermFormatter
 
     private static void Append(StringBuilder builder, Term term)
     {
+        if (term is Compound && !DeepRecursion.HasRoom())
+        {
+            DeepRecursion.Continue((builder, term), static state => Append(state.builder, state.term));
+            return;
+        }
         switch (term)
         {
             case Compound { IsListCell: true } cell:
@@ -145,14 +156,14 @@ internal static class TermFormatter
         return false;
     }
 
-    private static string Quote(string name)
+    private static string Quote(string name, char quote)
     {
-        var builder = new StringBuilder(name.Length + 2).Append('\'');
+        var builder = new StringBuilder(name.Length + 2).Append(quote);
         foreach (var c in name)
         {
             switch (c)
             {
-                case '\'': builder.Append(@"\'"); break;
+                case '\'' or '"' when c == quote: builder.Append('\\').Append(c); break;
                 case '\\': builder.Append(@"\\"); break;
                 case '\n': builder.Append(@"\n"); break;
                 case '\t': builder.Append(@"\t"); break;
@@ -169,6 +180,6 @@ internal static class TermFormatter
                     break;
             }
         }
-        return builder.Append('\'').ToString();
+        return builder.Append(quote).ToString();
     }
 }

@@ -14,11 +14,7 @@ internal static class SyntaxBuiltins
         engine.DefineDeterministicPredicate("writeq", 1, static (context, arguments) => Write(context, arguments[0], WriteOptions.Writeq));
         engine.DefineDeterministicPredicate("write_canonical", 1, static (context, arguments) => Write(context, arguments[0], WriteOptions.Canonical));
         engine.DefineDeterministicPredicate("write_term", 2, static (context, arguments) => Write(context, arguments[0], ReadWriteOptions(context, arguments[1])));
-        engine.DefineDeterministicPredicate("nl", 0, static (context, _) =>
-        {
-            context.GetState<SyntaxState>().Output.WriteLine();
-            return true;
-        });
+        engine.DefineDeterministicPredicate("nl", 0, static (context, _) => OutputBuiltins.NewLine(context));
         engine.DefineDeterministicPredicate("tab", 1, Tab);
         engine.DefineExpandingPredicate("phrase", 2, static (context, arguments) => Phrase(context, arguments[0], arguments[1], new Atom(Atom.EmptyListName)));
         engine.DefineExpandingPredicate("phrase", 3, static (context, arguments) => Phrase(context, arguments[0], arguments[1], arguments[2]));
@@ -27,12 +23,13 @@ internal static class SyntaxBuiltins
         engine.DefineDeterministicPredicate("listing", 1, static (context, arguments) => Listing(context, arguments[0]));
         engine.DefineExpandingPredicate("initialization", 1, static (_, arguments) => arguments[0]);
 
+        OutputBuiltins.Register(engine);
         var state = engine.GetState<SyntaxState>();
         engine.DefineFlag("double_quotes", () => new Atom(state.DoubleQuotes), value =>
         {
             switch (value)
             {
-                case Atom { Name: "codes" or "chars" or "atom" } atom:
+                case Atom { Name: "codes" or "chars" or "atom" or "string" } atom:
                     state.DoubleQuotes = atom.Name;
                     return true;
                 default:
@@ -66,34 +63,25 @@ internal static class SyntaxBuiltins
         {
             if (entry is UserPredicate { Clauses.IsEmpty: false } predicate && selected(indicator))
             {
-                ListClauses(predicate, state);
+                foreach (var clause in predicate.Clauses)
+                {
+                    OutputBuiltins.Print(context, ClauseText(state, clause.Head, clause.Body));
+                }
+                OutputBuiltins.NewLine(context);
             }
         }
         return true;
     }
 
-    private static void ListClauses(UserPredicate predicate, SyntaxState state)
+    // The clause as listing/1 shows it, with the end of the line.
+    // Variables are named A, B, C, and so on, or _ when they appear only once, as other Prolog systems list them.
+    public static string ClauseText(SyntaxState state, Term head, Term body)
     {
-        var output = state.Output;
-        foreach (var clause in predicate.Clauses)
-        {
-            var (head, body) = (clause.Head, clause.Body);
-
-            // Variables are named A, B, C, and so on, or _ when they appear only once, as other Prolog systems list them.
-            var writer = new TermWriter(state.Operators, WriteOptions.Writeq, NameVariables(head, body));
-            if (body is Atom { Name: "true" })
-            {
-                output.WriteLine(writer.Format(head) + ".");
-                continue;
-            }
-            output.WriteLine(writer.Format(head) + " :-");
-            var goals = Conjuncts(body).ToList();
-            for (var i = 0; i < goals.Count; i++)
-            {
-                output.WriteLine("    " + writer.Format(goals[i], 999) + (i < goals.Count - 1 ? "," : "."));
-            }
-        }
-        output.WriteLine();
+        var newLine = state.Output.NewLine;
+        var writer = new TermWriter(state.Operators, WriteOptions.Writeq, NameVariables(head, body));
+        return body is Atom { Name: "true" }
+            ? writer.Format(head) + "." + newLine
+            : writer.Format(head) + " :-" + newLine + string.Join("," + newLine, Conjuncts(body).Select(goal => "    " + writer.Format(goal, 999))) + "." + newLine;
     }
 
     // Names variables A, B, C, and so on, in the order they appear. A variable that appears only once is written as _.
@@ -155,18 +143,13 @@ internal static class SyntaxBuiltins
         {
             throw PrologErrors.RepresentationError("max_integer");
         }
-        context.GetState<SyntaxState>().Output.Write(new string(' ', (int)count));
-        return true;
+        return OutputBuiltins.Print(context, new string(' ', (int)count));
     }
 
-    private static bool Write(PredicateContext context, Term term, WriteOptions options)
-    {
-        var state = context.GetState<SyntaxState>();
-        state.Output.Write(new TermWriter(state.Operators, options, resolve: context.Resolve).Format(term));
-        return true;
-    }
+    public static bool Write(PredicateContext context, Term term, WriteOptions options)
+        => OutputBuiltins.Print(context, new TermWriter(context.GetState<SyntaxState>().Operators, options, resolve: context.Resolve).Format(term));
 
-    private static WriteOptions ReadWriteOptions(PredicateContext context, Term list)
+    public static WriteOptions ReadWriteOptions(PredicateContext context, Term list)
     {
         var options = new WriteOptions(Quoted: false, IgnoreOps: false, NumberVars: false);
         foreach (var item in ListShape.RequireProper(context, list))
@@ -202,7 +185,10 @@ internal static class SyntaxBuiltins
             throw PrologErrors.InstantiationError();
         }
         var (start, end) = (new Var("S0"), new Var("S"));
-        return new Compound(",", new Compound("=", start, list), new Compound(",", new Compound("=", end, rest), Dcg.TranslateBody(goal, start, end)));
+        return new Compound(",", new Compound("=", start, AsList(list)), new Compound(",", new Compound("=", end, AsList(rest)), Dcg.TranslateBody(goal, start, end)));
+
+        // A string stands for its codes, so that phrase(greeting, "hello") works as it does where double quotes are codes.
+        Term AsList(Term term) => context.Resolve(term) is PrologString text ? Text.Codes(text.Text) : term;
     }
 
     private static bool Op(PredicateContext context, IReadOnlyList<Term> arguments)

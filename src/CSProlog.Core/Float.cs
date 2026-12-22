@@ -1,22 +1,16 @@
 namespace CSProlog;
 
 /// <summary>
-/// A Prolog floating point number. The value is always a finite number.
+/// A Prolog floating point number. Arithmetic gives an error where the result would not be a finite number, so inf and nan come only from
+/// the constants of those names and from .NET code.
 /// </summary>
 public sealed class Float : Term
 {
     /// <summary>
     /// Initializes a new float with the given value.
     /// </summary>
-    /// <param name="value">The value of the float. It must not be infinity or NaN.</param>
-    public Float(double value)
-    {
-        if (!double.IsFinite(value))
-        {
-            throw new ArgumentOutOfRangeException(nameof(value), value, "A Prolog float must be a finite number.");
-        }
-        this.Value = value;
-    }
+    /// <param name="value">The value of the float.</param>
+    public Float(double value) => this.Value = value;
 
     /// <summary>
     /// Gets the value of the float.

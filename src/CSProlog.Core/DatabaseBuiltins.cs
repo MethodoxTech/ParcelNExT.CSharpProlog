@@ -16,11 +16,14 @@ internal static class DatabaseBuiltins
         engine.DefineNondeterministicPredicate("clause", 2, Clause);
         engine.DefineNondeterministicPredicate("current_predicate", 1, CurrentPredicate);
         engine.DefineDeterministicPredicate("dynamic", 1, Dynamic);
+
+        // Clauses may come from anywhere already. The declaration makes the predicate exist before it has any.
+        engine.DefineDeterministicPredicate("multifile", 1, Dynamic, library: true);
     }
 
     private static bool Assert(PredicateContext context, Term clause, bool atEnd)
     {
-        context.Engine.AddClause(context.CopyResolved(clause), atEnd);
+        context.Engine.AddClause(context.CopyResolved(clause), atEnd, isDynamic: true);
         return true;
     }
 

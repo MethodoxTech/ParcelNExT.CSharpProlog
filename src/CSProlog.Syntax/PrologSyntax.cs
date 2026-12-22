@@ -58,28 +58,42 @@ public static class PrologSyntax
         var state = SyntaxState.Of(engine);
         var reader = new PrologReader(text, state);
         var initializations = new List<Term>();
-        while (reader.ReadClause() is { } clause)
+        var expansion = new Expansion(engine);
+        while (reader.ReadClause() is { } term)
         {
-            switch (clause)
+            if (term is Compound { Name: ":-", ArgumentSpan: [var condition] } && expansion.TryCondition(condition))
             {
-                case Compound { Name: ":-" or "?-", ArgumentSpan.Length: 1 } directive:
-                    if (directive.ArgumentSpan[0] is Compound { Name: "initialization", ArgumentSpan.Length: 1 } initialization)
-                    {
-                        initializations.Add(initialization.ArgumentSpan[0]);
-                    }
-                    else
-                    {
-                        yield return directive.ArgumentSpan[0];
-                    }
-                    break;
-                case Compound { Name: "-->", ArgumentSpan.Length: 2 } rule:
-                    engine.AddClause(Dcg.TranslateRule(rule));
-                    break;
-                default:
-                    engine.AddClause(clause);
-                    break;
+                continue;
+            }
+            if (!expansion.IsReading)
+            {
+                continue;
+            }
+            foreach (var clause in expansion.ExpandTerm(term))
+            {
+                switch (clause)
+                {
+                    case Compound { Name: ":-" or "?-", ArgumentSpan.Length: 1 } directive:
+                        // initialization(Goal, When) of SWI-Prolog says when. Here every one runs after the text is read.
+                        if (directive.ArgumentSpan[0] is Compound { Name: "initialization", ArgumentSpan.Length: 1 or 2 } initialization)
+                        {
+                            initializations.Add(expansion.ExpandGoal(initialization.ArgumentSpan[0]));
+                        }
+                        else
+                        {
+                            yield return expansion.ExpandGoal(directive.ArgumentSpan[0]);
+                        }
+                        break;
+                    case Compound { Name: "-->", ArgumentSpan.Length: 2 } rule:
+                        engine.AddClause(expansion.ExpandClause(Dcg.TranslateRule(rule)));
+                        break;
+                    default:
+                        engine.AddClause(expansion.ExpandClause(clause));
+                        break;
+                }
             }
         }
+        expansion.End();
         foreach (var goal in initializations)
         {
             yield return goal;

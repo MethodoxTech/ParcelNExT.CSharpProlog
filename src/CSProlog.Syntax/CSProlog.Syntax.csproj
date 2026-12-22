@@ -14,6 +14,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Library.pl" LogicalName="Library.pl" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\CSProlog.Core\CSProlog.Core.csproj" />
   </ItemGroup>
 

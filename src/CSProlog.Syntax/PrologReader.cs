@@ -78,6 +78,10 @@ internal sealed class PrologReader(string text, SyntaxState state)
 
     private (Term Term, int Priority) Parse(int maxPriority)
     {
+        if (!DeepRecursion.HasRoom())
+        {
+            return DeepRecursion.Continue((this, maxPriority), static state => state.Item1.Parse(state.maxPriority));
+        }
         var (left, leftPriority) = this.ParsePrimary(maxPriority);
         return this.ParseInfix(left, leftPriority, maxPriority);
     }
@@ -93,6 +97,8 @@ internal sealed class PrologReader(string text, SyntaxState state)
                 return (this.GetVariable(token.Text), 0);
             case TokenKind.DoubleQuoted:
                 return (this.DoubleQuotedText(token.Text), 0);
+            case TokenKind.BackQuoted:
+                return (Text.Codes(token.Text), 0);
             case TokenKind.Name:
                 return this.ParseName(token, maxPriority);
             case TokenKind.Punctuation when token.Text == "(":
@@ -157,8 +163,9 @@ internal sealed class PrologReader(string text, SyntaxState state)
     private Term DoubleQuotedText(string text) => state.DoubleQuotes switch
     {
         "atom" => new Atom(text),
-        "chars" => ListShape.Build(text.EnumerateRunes().Select(static rune => (Term)new Atom(rune.ToString()))),
-        _ => ListShape.Build(text.EnumerateRunes().Select(static rune => (Term)new Integer(rune.Value))),
+        "chars" => Text.Chars(text),
+        "codes" => Text.Codes(text),
+        _ => new PrologString(text),
     };
 
     private static Term Negate(Term number) => number switch
@@ -175,7 +182,7 @@ internal sealed class PrologReader(string text, SyntaxState state)
 
     private static bool CanStartTerm(Token token) => token.Kind switch
     {
-        TokenKind.Number or TokenKind.Variable or TokenKind.Name or TokenKind.DoubleQuoted => true,
+        TokenKind.Number or TokenKind.Variable or TokenKind.Name or TokenKind.DoubleQuoted or TokenKind.BackQuoted => true,
         TokenKind.Punctuation => token.Text is "(" or "[" or "{",
         _ => false,
     };

@@ -15,7 +15,8 @@ internal static class TermBuiltins
         DefineTypeCheck(engine, "integer", static term => term is Integer);
         DefineTypeCheck(engine, "float", static term => term is Float);
         DefineTypeCheck(engine, "number", static term => term is Integer or Float);
-        DefineTypeCheck(engine, "atomic", static term => term is Atom or Integer or Float);
+        DefineTypeCheck(engine, "string", static term => term is PrologString);
+        DefineTypeCheck(engine, "atomic", static term => term is Atom or Integer or Float or PrologString);
         DefineTypeCheck(engine, "compound", static term => term is Compound);
         DefineTypeCheck(engine, "callable", static term => term is Atom or Compound);
         engine.DefineDeterministicPredicate("is_list", 1, static (context, arguments) => ListShape.IsProperList(context, arguments[0]));
@@ -31,7 +32,7 @@ internal static class TermBuiltins
         engine.DefineDeterministicPredicate("compare", 3, Compare);
 
         engine.DefineDeterministicPredicate("functor", 3, Functor);
-        engine.DefineDeterministicPredicate("arg", 3, Arg);
+        engine.DefineNondeterministicPredicate("arg", 3, Arg);
         engine.DefineDeterministicPredicate("=..", 2, Univ);
         engine.DefineDeterministicPredicate("copy_term", 2, static (context, arguments) => context.Unify(context.CopyResolved(arguments[0]), arguments[1]));
         engine.DefineDeterministicPredicate("term_variables", 2, TermVariables);
@@ -72,7 +73,7 @@ internal static class TermBuiltins
         {
             case Compound compound:
                 return context.Unify(arguments[1], new Atom(compound.Name)) && context.Unify(arguments[2], new Integer(compound.ArgumentSpan.Length));
-            case Atom or Integer or Float:
+            case Atom or Integer or Float or PrologString:
                 return context.Unify(arguments[1], term) && context.Unify(arguments[2], new Integer(0));
         }
 
@@ -84,7 +85,7 @@ internal static class TermBuiltins
         }
         if (arity == 0)
         {
-            return name is Atom or Integer or Float ? context.Unify(term, name) : throw PrologErrors.TypeError("atomic", context.ResolveDeep(name));
+            return name is Atom or Integer or Float or PrologString ? context.Unify(term, name) : throw PrologErrors.TypeError("atomic", context.ResolveDeep(name));
         }
         return name switch
         {
@@ -94,17 +95,26 @@ internal static class TermBuiltins
         };
     }
 
-    private static bool Arg(PredicateContext context, IReadOnlyList<Term> arguments)
+    private static IEnumerable<bool> Arg(PredicateContext context, IReadOnlyList<Term> arguments)
     {
         var index = context.Resolve(arguments[0]);
         var term = context.Resolve(arguments[1]);
-        if (index is Var || term is Var)
+        if (term is Var)
         {
             throw PrologErrors.InstantiationError();
         }
         if (term is not Compound compound)
         {
             throw PrologErrors.TypeError("compound", context.ResolveDeep(term));
+        }
+        if (index is Var)
+        {
+            // Beyond ISO, which has an error here: every argument in turn.
+            for (var i = 1; i <= compound.ArgumentSpan.Length; i++)
+            {
+                yield return context.Unify(index, new Integer(i)) && context.Unify(arguments[2], compound.ArgumentSpan[i - 1]);
+            }
+            yield break;
         }
         if (index is not Integer integer)
         {
@@ -114,7 +124,7 @@ internal static class TermBuiltins
         {
             throw PrologErrors.DomainError("not_less_than_zero", integer);
         }
-        return integer.Value >= 1 && integer.Value <= compound.ArgumentSpan.Length
+        yield return integer.Value >= 1 && integer.Value <= compound.ArgumentSpan.Length
             && context.Unify(arguments[2], compound.ArgumentSpan[(int)integer.Value - 1]);
     }
 
@@ -125,7 +135,7 @@ internal static class TermBuiltins
         {
             case Compound compound:
                 return context.Unify(arguments[1], ListShape.Build([new Atom(compound.Name), .. compound.ArgumentSpan]));
-            case Atom or Integer or Float:
+            case Atom or Integer or Float or PrologString:
                 return context.Unify(arguments[1], ListShape.Build([term]));
         }
 
@@ -149,7 +159,7 @@ internal static class TermBuiltins
         }
         if (shape.Items.Count == 1)
         {
-            return head is Atom or Integer or Float ? context.Unify(term, head) : throw PrologErrors.TypeError("atomic", context.ResolveDeep(head));
+            return head is Atom or Integer or Float or PrologString ? context.Unify(term, head) : throw PrologErrors.TypeError("atomic", context.ResolveDeep(head));
         }
         return head switch
         {

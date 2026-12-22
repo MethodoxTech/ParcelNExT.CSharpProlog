@@ -31,6 +31,14 @@ internal sealed class CutGoal(int height, Goal? next) : Goal(next)
 }
 
 /// <summary>
+/// Comes after the condition of a soft cut, <c>(Condition *-> Then ; Else)</c>, and takes the else branch away.
+/// </summary>
+internal sealed class SoftCutGoal(AlternativeChoicePoint @else, Goal? next) : Goal(next)
+{
+    public AlternativeChoicePoint Else { get; } = @else;
+}
+
+/// <summary>
 /// Marks the end of the goal of a <c>catch/3</c>. While this marker is in the goals that follow, the catch is active.
 /// </summary>
 internal sealed class CatchExitGoal(CatchChoicePoint choicePoint, Goal? next) : Goal(next)

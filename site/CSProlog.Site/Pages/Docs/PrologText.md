@@ -90,6 +90,6 @@ engine.Solve("write(hello), nl.").ToList();
 
 - Variables start with an uppercase letter or `_`, followed by letters, digits, or `_`, all in ASCII.
 - Unquoted atoms can also use other Unicode letters, such as `café`.
-- Integers can be written as `42`, `-7`, `0x1F`, `0o17`, `0b101`, and `0'a` (a character code).
-- Floats are written with digits on both sides of the dot, such as `1.5`, `-0.25`, `1.0e10`, and `1.5E-3`. `1e10` and `.5` are not floats.
-- The meaning of double-quoted text such as `"abc"` depends on the `double_quotes` flag. By default (`codes`) it is a list of character codes, `[97, 98, 99]`. With `chars` it is a list of one-character atoms, `[a, b, c]`, and with `atom` it is the atom `abc`. Escapes and doubled quotes work as in quoted atoms. A directive such as `:- set_prolog_flag(double_quotes, chars).` changes how the text after it is read.
+- Integers can be written as `42`, `-7`, `0x1F`, `0o17`, `0b101`, `1_000_000`, and `0'a` (a character code).
+- Floats are written with digits on both sides of the dot, such as `1.5`, `-0.25`, `1.0e10`, and `1.5E-3`, or with an exponent alone, such as `1e10`. `.5` is not a float.
+- The meaning of double-quoted text such as `"abc"` depends on the `double_quotes` flag. By default (`string`) it is a string, which is a type of its own. With `codes` it is a list of character codes, `[97, 98, 99]`, with `chars` it is a list of one-character atoms, `[a, b, c]`, and with `atom` it is the atom `abc`. Text in back quotes, such as `` `abc` ``, is always a list of codes. Escapes and doubled quotes work as in quoted atoms. A directive such as `:- set_prolog_flag(double_quotes, chars).` changes how the text after it is read.

@@ -22,10 +22,10 @@ Chapter 5 showed that `1 + 2` is only a term. To compute it, you ask for it with
 ?- X is sqrt(16).
 ```
 
-- `/` always gives a float, such as `3.5` or `2.0`.
+- `/` gives a float, such as `3.5`, or an integer when the division of two integers is exact, so `4 / 2` is `2`.
 - `//` divides integers and drops the fraction.
 - `mod` gives the remainder.
-- `^` raises a number to a power. Integers have no size limit, so `X is 2 ^ 100` gives the exact integer. `**` does the same, but always gives a float.
+- `^` raises a number to a power. Integers have no size limit, so `X is 2 ^ 100` gives the exact integer. `**` does the same.
 
 ## The right side must be known
 
@@ -38,10 +38,10 @@ Chapter 5 showed that `1 + 2` is only a term. To compute it, you ask for it with
 
 The second query gives an error, `instantiation_error`. When Prolog reaches `is`, `X` has no value yet, so there is nothing to compute. Unlike the relations in earlier chapters, arithmetic works only in one direction.
 
-The box shows the error as `ERROR: error(instantiation_error,_G1)`. This is not a crash. It is like an exception in JavaScript. It stops the query, and the box goes on with the next input. The error itself is a term with two arguments.
+The box shows the error as `ERROR: error(instantiation_error,context((is)/2,_G1))`. This is not a crash. It is like an exception in JavaScript. It stops the query, and the box goes on with the next input. The error itself is a term with two arguments.
 
 - The first one says what kind of error it is, here `instantiation_error`.
-- The second one is a place for more details. C#Prolog leaves it empty, so you see a variable that has no value, with a name such as `_G1`. You can ignore it.
+- The second one says where it happened: in the predicate `is/2`. The variable without a value, with a name such as `_G1`, is a place for more details, which C#Prolog leaves empty.
 
 ## Comparing numbers
 

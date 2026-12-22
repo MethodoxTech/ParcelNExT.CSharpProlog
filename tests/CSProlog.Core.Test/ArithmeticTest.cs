@@ -90,7 +90,6 @@ public class ArithmeticTest
         EvaluateError(C("foo", I(1), I(2))).IsError(C("type_error", A("evaluable"), C("/", A("foo"), I(2))));
         EvaluateError(C("//", I(1), I(0))).IsError(C("evaluation_error", A("zero_divisor")));
         EvaluateError(C("mod", I(1), I(0))).IsError(C("evaluation_error", A("zero_divisor")));
-        EvaluateError(C("^", I(2), I(-1))).IsError(C("type_error", A("float"), I(2)));
     }
 
     [Test]
@@ -109,10 +108,11 @@ public class ArithmeticTest
     }
 
     [Test]
-    public void Is_Division_GivesAFloat()
+    public void Is_Division_GivesAnIntegerOnlyWhenItIsExact()
     {
         Evaluate(C("/", I(7), I(2))).Is(F(3.5));
-        Evaluate(C("/", I(4), I(2))).Is(F(2.0));
+        Evaluate(C("/", I(4), I(2))).Is(I(2));
+        Evaluate(C("/", I(4), F(2.0))).Is(F(2.0));
         Evaluate(C("/", F(1.0), I(4))).Is(F(0.25));
         EvaluateError(C("/", I(1), I(0))).IsError(C("evaluation_error", A("zero_divisor")));
         EvaluateError(C("/", F(1.0), F(0.0))).IsError(C("evaluation_error", A("zero_divisor")));
@@ -124,7 +124,8 @@ public class ArithmeticTest
     {
         var large = C("^", I(10), I(400));
         EvaluateError(C("/", large, I(0))).IsError(C("evaluation_error", A("zero_divisor")));
-        Evaluate(C("/", large, C("^", I(10), I(399)))).Is(F(10.0));
+        Evaluate(C("/", large, C("^", I(10), I(399)))).Is(I(10));
+        Evaluate(C("/", C("*", large, I(3)), C("*", I(2), C("^", I(10), I(399))))).Is(I(15));
         Evaluate(C("/", C("-", large), C("*", I(4), C("^", I(10), I(399))))).Is(F(-2.5));
         Evaluate(C("/", C("^", I(10), I(399)), C("-", large))).Is(F(-0.1));
         Evaluate(C("/", I(1), large)).Is(F(0.0));
@@ -132,14 +133,16 @@ public class ArithmeticTest
 
         // 2^60 + 1 is not exact as a double. The quotient is rounded once, to the nearest double.
         var beyondDouble = C("+", C("^", I(2), I(60)), I(1));
-        Evaluate(C("/", beyondDouble, I(1))).Is(F(1152921504606846976.0));
+        Evaluate(C("/", beyondDouble, I(2))).Is(F(576460752303423488.0));
     }
 
     [Test]
     public void Is_Powers()
     {
-        Evaluate(C("**", I(2), I(3))).Is(F(8.0));
+        Evaluate(C("**", I(2), I(3))).Is(I(8));
         Evaluate(C("**", I(2), I(-1))).Is(F(0.5));
+        Evaluate(C("^", I(2), I(-1))).Is(F(0.5));
+        Evaluate(C("^", I(-1), I(-3))).Is(I(-1));
         Evaluate(C("**", F(4.0), F(0.5))).Is(F(2.0));
         Evaluate(C("^", F(2.0), I(3))).Is(F(8.0));
         Evaluate(C("^", I(2), F(-1.0))).Is(F(0.5));

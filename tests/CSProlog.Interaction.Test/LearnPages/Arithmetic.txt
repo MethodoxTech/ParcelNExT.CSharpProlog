@@ -28,7 +28,7 @@ false.
 X = 5, Y = 10
 false.
 ?- Y is X * 2, X = 5.
-ERROR: error(instantiation_error,_G1)
+ERROR: error(instantiation_error,context((is)/2,_G1))
 === Example 3
 ?- 1 + 2 =:= 3.
 true

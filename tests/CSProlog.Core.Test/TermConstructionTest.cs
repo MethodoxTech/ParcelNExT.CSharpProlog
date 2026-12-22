@@ -54,7 +54,8 @@ public class TermConstructionTest
         engine.Solve(C("arg", I(2), C("f", A("a"), A("b")), x)).Single()[x].Is(A("b"));
         engine.Solve(C("arg", I(3), C("f", A("a"), A("b")), x)).Count().Is(0);
         engine.Solve(C("arg", I(0), C("f", A("a")), x)).Count().Is(0);
-        Error(C("arg", new Var("N"), C("f", A("a")), x)).IsError(A("instantiation_error"));
+        var n = new Var("N");
+        engine.Solve(C("arg", n, C("f", A("a"), A("b")), x)).Select(s => (s[n], s[x])).Is((I(1), A("a")), (I(2), A("b")));
         Error(C("arg", I(1), A("a"), x)).IsError(C("type_error", A("compound"), A("a")));
         Error(C("arg", A("a"), C("f", A("a")), x)).IsError(C("type_error", A("integer"), A("a")));
     }

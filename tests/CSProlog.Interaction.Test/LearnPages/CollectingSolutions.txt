@@ -20,8 +20,8 @@ Ps = [my_app,vite,vite], Unique = [my_app,vite]
 false.
 === Example 3
 ?- bagof(Name, age(Name, Age), Names).
-Age = 30, Names = [ann,cy]
 Age = 25, Names = [bob]
+Age = 30, Names = [ann,cy]
 false.
 ?- setof(Age-Name, age(Name, Age), Pairs).
 Pairs = [25-bob,30-ann,30-cy]

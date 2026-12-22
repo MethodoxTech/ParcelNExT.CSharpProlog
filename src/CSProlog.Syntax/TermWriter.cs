@@ -83,6 +83,11 @@ internal sealed class TermWriter(OperatorTable operators, WriteOptions options, 
 
     private void Write(Term term, int maxPriority)
     {
+        if (!DeepRecursion.HasRoom())
+        {
+            DeepRecursion.Continue((this, term, maxPriority), static state => state.Item1.Write(state.term, state.maxPriority));
+            return;
+        }
         if (term is Var bound && this.Resolve(bound) is not Var)
         {
             this.Enter(bound);
@@ -106,6 +111,9 @@ internal sealed class TermWriter(OperatorTable operators, WriteOptions options, 
                 break;
             case Atom atom:
                 this.WriteAtom(atom, maxPriority);
+                break;
+            case PrologString text:
+                this.Emit(options.Quoted ? TermFormatter.FormatString(text.Text) : text.Text);
                 break;
             case Compound compound:
                 this.WriteCompound(compound, maxPriority);

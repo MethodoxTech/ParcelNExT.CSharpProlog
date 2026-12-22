@@ -34,6 +34,12 @@ public sealed class PrologEngine
     /// </summary>
     public Func<TraceEvent, ValueTask<TraceAction>>? Tracer { get; set; }
 
+    // The global variables that nb_setval/2 set.
+    internal Dictionary<string, Term> Globals { get; } = [];
+
+    // The iso flag: "/" and "**" give floats for integers, and text is not converted to an atom.
+    internal bool Iso { get; set; }
+
     // Turned on by trace/0. When it is off, only the spy points are traced.
     internal bool TraceMode { get; set; }
 
@@ -78,7 +84,7 @@ public sealed class PrologEngine
         return this.SolveAsyncCore(query, cancellationToken);
     }
 
-    internal void AddClause(Term clause, bool atEnd)
+    internal void AddClause(Term clause, bool atEnd, bool isDynamic = false)
     {
         var (head, body) = SplitClause(clause);
         if (!IsCallableBody(body))
@@ -88,7 +94,7 @@ public sealed class PrologEngine
         var indicator = PredicateIndicator.Of(head);
         if (!this.predicates.TryGetValue(indicator, out var entry) || entry.IsLibrary)
         {
-            entry = new UserPredicate();
+            entry = new UserPredicate { IsDynamic = isDynamic };
             this.predicates[indicator] = entry;
         }
         if (entry is not UserPredicate predicate)
@@ -131,21 +137,25 @@ public sealed class PrologEngine
         this.Define(name, arity, new NondeterministicBuiltin(predicate) { IsLibrary = library });
     }
 
-    internal void DefineExpandingPredicate(string name, int arity, ExpandingPredicate predicate)
+    internal void DefineExpandingPredicate(string name, int arity, ExpandingPredicate predicate, bool library = false)
     {
         ArgumentNullException.ThrowIfNull(predicate);
-        this.Define(name, arity, new ExpandingBuiltin(predicate));
+        this.Define(name, arity, new ExpandingBuiltin(predicate) { IsLibrary = library });
     }
 
     internal void DeclareDynamic(PredicateIndicator indicator)
     {
         if (!this.predicates.TryGetValue(indicator, out var entry) || entry.IsLibrary)
         {
-            this.predicates[indicator] = new UserPredicate();
+            this.predicates[indicator] = new UserPredicate { IsDynamic = true };
         }
-        else if (entry is not UserPredicate)
+        else if (entry is not UserPredicate predicate)
         {
             throw PrologErrors.PermissionError("modify", "static_procedure", indicator.ToTerm());
+        }
+        else
+        {
+            predicate.IsDynamic = true;
         }
     }
 
@@ -241,12 +251,12 @@ public sealed class PrologEngine
         var values = new Dictionary<Var, Term>(variables.Count);
         foreach (var variable in variables)
         {
-            values.Add(variable, machine.ResolveDeep(variable));
+            values.Add(variable, machine.ResolveAnswer(variable));
         }
         return new Solution(values);
     }
 
-    private void Define(string name, int arity, PredicateEntry entry)
+    internal void Define(string name, int arity, PredicateEntry entry)
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentOutOfRangeException.ThrowIfNegative(arity);

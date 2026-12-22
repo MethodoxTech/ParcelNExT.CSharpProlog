@@ -52,7 +52,7 @@ public class WriteTest
     public void Floats()
     {
         Output("write(1.5).").Is("1.5");
-        Output("X is 4 / 2, write(X).").Is("2.0");
+        Output("X is 4 / 2.0, write(X).").Is("2.0");
         Output("X is 10.0 ** 20, write(X).").Is("1.0e20");
         Output("writeq(-1.5).").Is("-1.5");
         Output("writeq(- 1.5).").Is("- 1.5");

@@ -21,7 +21,8 @@ public class AtomTextTest
         One(C("atom_length", A("😀a"), n), n).Is(I(2));
         new PrologEngine().Solve(C("atom_length", A("abc"), I(4))).Count().Is(0);
         Error(C("atom_length", new Var("A"), n)).IsError(A("instantiation_error"));
-        Error(C("atom_length", I(1), n)).IsError(C("type_error", A("atom"), I(1)));
+        One(C("atom_length", I(123), n), n).Is(I(3));
+        Error(C("atom_length", C("f", A("a")), n)).IsError(C("type_error", A("atomic"), C("f", A("a"))));
         Error(C("atom_length", A("abc"), A("foo"))).IsError(C("type_error", A("integer"), A("foo")));
         Error(C("atom_length", A("abc"), I(-1))).IsError(C("domain_error", A("not_less_than_zero"), I(-1)));
     }
@@ -37,7 +38,8 @@ public class AtomTextTest
         new PrologEngine().Solve(C("atom_concat", x, y, A("😀a"))).Select(s => (s[x], s[y]))
             .Is((A(""), A("😀a")), (A("😀"), A("a")), (A("😀a"), A("")));
         Error(C("atom_concat", x, A("b"), new Var("Z"))).IsError(A("instantiation_error"));
-        Error(C("atom_concat", I(1), A("b"), new Var("Z"))).IsError(C("type_error", A("atom"), I(1)));
+        One(C("atom_concat", I(1), A("b"), x), x).Is(A("1b"));
+        Error(C("atom_concat", C("f", A("a")), A("b"), x)).IsError(C("type_error", A("atomic"), C("f", A("a"))));
     }
 
     [Test]
@@ -64,7 +66,8 @@ public class AtomTextTest
         solution[s].Is(A("b"));
         solution[a].Is(I(1));
         Error(C("sub_atom", new Var("X"), b, l, a, s)).IsError(A("instantiation_error"));
-        Error(C("sub_atom", A("abc"), b, l, a, I(1))).IsError(C("type_error", A("atom"), I(1)));
+        engine.Solve(C("sub_atom", I(4215), b, l, a, I(21))).Single()[b].Is(I(1));
+        Error(C("sub_atom", A("abc"), b, l, a, C("f", A("a")))).IsError(C("type_error", A("atomic"), C("f", A("a"))));
     }
 
     [Test]

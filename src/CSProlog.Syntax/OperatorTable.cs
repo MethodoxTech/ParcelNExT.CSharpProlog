@@ -29,12 +29,13 @@ internal sealed class OperatorTable
     {
         this.Add(1200, "xfx", ":-", "-->");
         this.Add(1200, "fx", ":-", "?-");
-        this.Add(1150, "fx", "dynamic", "discontiguous", "initialization");
+        this.Add(1150, "fx", "dynamic", "discontiguous", "initialization", "multifile", "module_transparent", "meta_predicate");
         this.Add(1100, "xfy", ";", "|");
-        this.Add(1050, "xfy", "->");
+        this.Add(1050, "xfy", "->", "*->");
+        this.Add(990, "xfx", ":=");
         this.Add(1000, "xfy", ",");
         this.Add(900, "fy", "\\+");
-        this.Add(700, "xfx", "=", "\\=", "==", "\\==", "@<", "@>", "@=<", "@>=", "=..", "is", "=:=", "=\\=", "<", ">", "=<", ">=");
+        this.Add(700, "xfx", "=", "\\=", "==", "\\==", "@<", "@>", "@=<", "@>=", "=..", "is", "=:=", "=\\=", "<", ">", "=<", ">=", "=@=", "\\=@=");
         this.Add(600, "xfy", ":");
         this.Add(500, "yfx", "+", "-", "/\\", "\\/", "xor");
         this.Add(400, "yfx", "*", "/", "//", "rem", "mod", "div", "<<", ">>");

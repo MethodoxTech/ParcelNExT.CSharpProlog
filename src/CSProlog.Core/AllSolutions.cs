@@ -28,13 +28,7 @@ internal static class AllSolutions
         {
             yield break;
         }
-        if (isSet)
-        {
-            var comparer = Comparer<Term>.Create(context.Compare);
-            pairs = [.. pairs.OrderBy(pair => pair.Witness, comparer)];
-        }
-
-        // Groups by a key that is the same for variants, in the order in which each group first appears.
+        // Groups by a key that is the same for variants. A bag keeps the order of the solutions.
         var groups = new Dictionary<string, List<(Term Witness, Term Template)>>();
         var order = new List<List<(Term Witness, Term Template)>>();
         foreach (var pair in pairs)
@@ -49,7 +43,8 @@ internal static class AllSolutions
             members.Add(pair);
         }
 
-        foreach (var group in order)
+        // The groups come in the standard order of their witnesses, for bagof/3 as for setof/3.
+        foreach (var group in order.OrderBy(group => group[0].Witness, Comparer<Term>.Create(context.Compare)))
         {
             var bag = group.Select(pair => pair.Template);
             if (isSet)

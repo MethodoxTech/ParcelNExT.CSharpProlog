@@ -58,6 +58,9 @@ internal static class TermSorting
                 case Atom atom:
                     key.Append('A').Append(atom.Name.Length).Append(':').Append(atom.Name);
                     break;
+                case PrologString text:
+                    key.Append('S').Append(text.Text.Length).Append(':').Append(text.Text);
+                    break;
                 case Compound compound:
                     key.Append('C').Append(compound.ArgumentSpan.Length).Append('/').Append(compound.Name.Length).Append(':').Append(compound.Name);
                     for (var i = compound.ArgumentSpan.Length - 1; i >= 0; i--)

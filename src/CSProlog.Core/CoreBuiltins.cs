@@ -14,6 +14,7 @@ internal static class CoreBuiltins
         engine.DefineControlConstruct("!", 0);
         engine.DefineControlConstruct(";", 2);
         engine.DefineControlConstruct("->", 2);
+        engine.DefineControlConstruct("*->", 2);
         engine.DefineControlConstruct("\\+", 1);
         engine.DefineControlConstruct("not", 1);
         engine.DefineControlConstruct("catch", 3);
@@ -41,6 +42,8 @@ internal static class CoreBuiltins
         ListBuiltins.Register(engine);
         FlagBuiltins.Register(engine);
         TraceBuiltins.Register(engine);
+        TextBuiltins.Register(engine);
+        EverydayBuiltins.Register(engine);
     }
 
     private static bool Throw(PredicateContext context, IReadOnlyList<Term> arguments)
@@ -60,15 +63,16 @@ internal static class CoreBuiltins
     private static IEnumerable<bool> Between(PredicateContext context, IReadOnlyList<Term> arguments)
     {
         var low = GetInteger(context, arguments[0]);
-        var high = GetInteger(context, arguments[1]);
+        // Null stands for no upper bound.
+        BigInteger? high = context.Resolve(arguments[1]) is Atom { Name: "inf" or "infinite" } ? null : GetInteger(context, arguments[1]);
         var value = context.Resolve(arguments[2]);
         switch (value)
         {
             case Integer integer:
-                yield return low <= integer.Value && integer.Value <= high;
+                yield return low <= integer.Value && !(integer.Value > high);
                 break;
             case Var:
-                for (var i = low; i <= high; i++)
+                for (var i = low; !(i > high); i++)
                 {
                     yield return context.Unify(value, new Integer(i));
                 }

@@ -57,8 +57,7 @@ public class SyntaxErrorTest
         exception.Column.Is(5);
     }
 
-    // A float needs digits on both sides of the dot, as in ISO Prolog.
-    [TestCase("X = 1e10")]
+    // A dot needs digits on both sides to be part of a float, as in ISO Prolog.
     [TestCase("X = .5")]
     [TestCase("X = 1.e2")]
     public void NotAFloat(string query)

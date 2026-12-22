@@ -24,7 +24,7 @@ X = 'one two'
 false.
 === Example 3
 ?- X = "hi".
-X = [104,105]
+X = "hi"
 false.
 ?- X = "hi".
 X = [h,i]

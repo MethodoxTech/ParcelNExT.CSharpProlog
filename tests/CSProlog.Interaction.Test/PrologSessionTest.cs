@@ -136,7 +136,7 @@ public class FormatErrorTest
     {
         var session = new PrologSession(new PrologEngine());
         var error = Assert.Throws<PrologException>(() => session.Engine.Solve("undefined_thing.").ToList())!;
-        session.FormatError(error).Is("ERROR: error(existence_error(procedure,undefined_thing/0),_G1)");
+        session.FormatError(error).Is("ERROR: error(existence_error(procedure,undefined_thing/0),undefined_thing/0)");
     }
 }
 
