@@ -53,6 +53,7 @@ internal sealed class Clause
             (Var, _) => true,
             (Atom own, Atom given) => own.Name == given.Name,
             (Integer own, Integer given) => own.Value == given.Value,
+            (Rational own, Rational given) => own.Equals(given),
             (Float own, Float given) => own.Equals(given),
             (PrologString own, PrologString given) => own.Text == given.Text,
             (Compound own, Compound given) => own.ArgumentSpan.Length == given.ArgumentSpan.Length && own.Name == given.Name,

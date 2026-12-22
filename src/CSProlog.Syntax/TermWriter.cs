@@ -106,11 +106,14 @@ internal sealed class TermWriter(OperatorTable operators, WriteOptions options, 
             case Var variable:
                 this.Emit(this.NameOf(variable));
                 break;
-            case (Integer or Float) and var number:
+            case (Integer or Rational or Float) and var number:
                 this.Emit(number.ToString());
                 break;
             case Atom atom:
                 this.WriteAtom(atom, maxPriority);
+                break;
+            case Opaque opaque:
+                this.Emit(opaque.ToString());
                 break;
             case PrologString text:
                 this.Emit(options.Quoted ? TermFormatter.FormatString(text.Text) : text.Text);

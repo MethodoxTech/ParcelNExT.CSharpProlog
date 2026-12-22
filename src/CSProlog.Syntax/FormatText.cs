@@ -243,7 +243,7 @@ internal sealed class FormatText(PredicateContext context, SyntaxState state, in
     // Worked out on the exact value, so a large integer keeps all its digits. Half goes to the even digit, as in C.
     private static string Fixed(Number number, int digits)
     {
-        var (numerator, denominator) = Exact(number);
+        var (numerator, denominator) = number.ToFraction();
         var scaled = BigInteger.DivRem(BigInteger.Abs(numerator) * BigInteger.Pow(10, digits), denominator, out var rest);
         var half = (rest * 2).CompareTo(denominator);
         if (half > 0 || (half == 0 && !scaled.IsEven))
@@ -252,21 +252,6 @@ internal sealed class FormatText(PredicateContext context, SyntaxState state, in
         }
         var text = Grouped(scaled, digits, 0, "");
         return numerator.Sign < 0 || (number.IsFloat && double.IsNegative(number.Float)) ? "-" + text : text;
-    }
-
-    // The value of a float as a fraction, whose denominator is a power of two.
-    private static (BigInteger Numerator, BigInteger Denominator) Exact(Number number)
-    {
-        if (!number.IsFloat)
-        {
-            return (number.Integer, BigInteger.One);
-        }
-        var bits = BitConverter.DoubleToInt64Bits(number.Float);
-        var exponent = (int)((bits >> 52) & 0x7FF);
-        var mantissa = bits & 0xFFFFFFFFFFFFF;
-        var value = new BigInteger(exponent == 0 ? mantissa : mantissa | (1L << 52)) * (bits < 0 ? -1 : 1);
-        var shift = Math.Max(exponent, 1) - 1075;
-        return shift >= 0 ? (value << shift, BigInteger.One) : (value, BigInteger.One << -shift);
     }
 
     // As C writes it, with at least two digits in the exponent: 1.667e+01.

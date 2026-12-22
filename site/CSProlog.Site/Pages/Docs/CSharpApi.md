@@ -9,20 +9,23 @@ The `CSProlog.Core` package has the engine and the term types. All public types 
 
 ## Terms
 
-A Prolog term is one of five C# types, which all derive from `Term`. Terms never change after they are made.
+A Prolog term is one of seven C# types, which all derive from `Term`. Terms never change after they are made.
 
 | Type | Example | Prolog |
 | --- | --- | --- |
 | `Atom` | `new Atom("socrates")` | `socrates` |
 | `Var` | `new Var("X")` | `X` |
 | `Integer` | `new Integer(42)` | `42` |
+| `Rational` | `Rational.Of(1, 3)` | `1r3` |
 | `Float` | `new Float(1.5)` | `1.5` |
+| `PrologString` | `new PrologString("abc")` | `"abc"` |
 | `Compound` | `new Compound("human", new Atom("socrates"))` | `human(socrates)` |
 
 - An atom can have any name, such as `new Atom("Hello World")`.
 - A variable name must start with an uppercase letter or an underscore.
 - Two `Var` objects are different variables, even if they have the same name. Keep the object in a C# variable to use it again.
 - `Integer` holds a `BigInteger`, so it can be of any size.
+- `Rational` holds a numerator and a denominator in lowest terms. `Rational.Of(4, 2)` is the `Integer` `2`.
 - `Float` holds a `double`. It cannot be infinity or NaN, so `new Float(double.NaN)` throws `ArgumentOutOfRangeException`.
 - A number in a solution can be an `Integer` or a `Float`. For example, `X is 4 / 2` gives the `Integer` `2`, and `X is 7 / 2` the `Float` `3.5`, so check the type with a pattern such as `solution[x] is Float { Value: var value }`.
 - A compound term needs at least one argument.
@@ -63,6 +66,19 @@ foreach (var solution in engine.Solve(new Compound("mortal", who)))
 - Each step of the `foreach` loop backtracks into the query and finds the next solution.
 - To get only the first solution, use `FirstOrDefault()`. To check whether there is a solution, use `Any()`.
 - A variable that has no value gives a `Var`.
+
+## Hard searches
+
+`label/1` and `labeling/2` of `library(clpfd)` try values, which is quick for most problems and hopeless for some. `SetFiniteDomainSearch` of the `CSProlog.Syntax` package gives an engine another search to take turns with, such as a solver that learns from its mistakes.
+
+```csharp
+engine.SetFiniteDomainSearch((model, cancellationToken) => MySolver.Search(model, cancellationToken));
+```
+
+- It is asked only when the engine has met 2,000 dead ends, or as many as the last argument says.
+- The `FiniteDomainModel` holds the variables with their domains, the rules between them, and what is wanted: every answer in order, every answer in any order, or the best one.
+- The search returns the answers one at a time. A `null` among them says that there is none yet, so that the engine goes on with its own search for a while. The next answer is that of whichever comes to it first, and both give the same.
+- A search that has no way to express a rule returns `null` instead of a sequence, and the engine goes on alone.
 
 ## Errors
 

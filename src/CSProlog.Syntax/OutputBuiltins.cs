@@ -10,6 +10,22 @@ internal static class OutputBuiltins
     private static readonly HashSet<string> builtInLibraries =
         ["aggregate", "apply", "apply_macros", "arithmetic", "assoc", "debug", "error", "gensym", "lists", "option", "ordsets", "pairs", "random", "solution_sequences", "yall"];
 
+    // The libraries that an engine has once a program asks for them, since they bring operators that would change how other programs read.
+    private static bool LoadLibrary(PrologEngine engine, string name)
+    {
+        switch (name)
+        {
+            case "clpfd":
+                ClpfdLibrary.AddTo(engine);
+                return true;
+            case ClpqLibrary.Rationals or ClpqLibrary.Reals:
+                ClpqLibrary.AddTo(engine, name);
+                return true;
+            default:
+                return false;
+        }
+    }
+
     public static void Register(PrologEngine engine)
     {
         void Deterministic(string name, int arity, DeterministicPredicate predicate) => engine.DefineDeterministicPredicate(name, arity, predicate, library: true);
@@ -171,7 +187,8 @@ internal static class OutputBuiltins
     private static ReadResult Read(PredicateContext context, Term text) => new PrologReader(Text.Require(context, text), context.GetState<SyntaxState>()).ReadQuery();
 
     private static bool UseModule(PredicateContext context, Term module)
-        => context.Resolve(module) is Compound { Name: "library", ArgumentSpan.Length: 1 } library && context.Resolve(library.ArgumentSpan[0]) is Atom name && builtInLibraries.Contains(name.Name)
+        => context.Resolve(module) is Compound { Name: "library", ArgumentSpan.Length: 1 } library && context.Resolve(library.ArgumentSpan[0]) is Atom name
+            && (builtInLibraries.Contains(name.Name) || LoadLibrary(context.Engine, name.Name))
             ? true
             : throw new PrologException(new Compound("error", new Compound("existence_error", new Atom("source_sink"), context.ResolveDeep(module)), new Var("_"))) { IsOfTheEngine = true };
 }

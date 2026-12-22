@@ -78,7 +78,7 @@ internal sealed class Machine : IDisposable
 
     // What the attributes of the unbound variables in the answer ask for, such as dif(X, a), in terms of the query.
     public List<Term> ResolveResidue(IEnumerable<Var> variables)
-        => this.bindings.HasAttributes ? [.. AttributeBuiltins.Residue(this.context, variables.Select(variable => (Term)this.ownVariables[variable])).Select(this.ToAnswer)] : [];
+        => this.bindings.HasAttributes ? [.. AttributeBuiltins.Residue(this.context, variables.Select(variable => (Term)this.ownVariables[variable]), isAnswer: true).Select(this.ToAnswer)] : [];
 
     private Term ToAnswer(Term term) => TermWalker.MapWithCycles(term, Bindings.Resolve, variable => this.givenVariables.GetValueOrDefault(variable, variable));
 

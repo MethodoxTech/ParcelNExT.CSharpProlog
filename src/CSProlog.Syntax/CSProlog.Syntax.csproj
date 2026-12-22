@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Library.pl" LogicalName="Library.pl" />
+    <EmbeddedResource Include="Constraints/Clpfd.pl" LogicalName="Clpfd.pl" />
   </ItemGroup>
 
   <ItemGroup>

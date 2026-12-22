@@ -533,7 +533,7 @@ has_type_(var, X) :- var(X).
 has_type_(nonvar, X) :- nonvar(X).
 has_type_(number, X) :- number(X).
 has_type_(integer, X) :- integer(X).
-has_type_(rational, X) :- integer(X).
+has_type_(rational, X) :- rational(X).
 has_type_(float, X) :- float(X).
 has_type_(nonneg, X) :- integer(X), X >= 0.
 has_type_(positive_integer, X) :- integer(X), X >= 1.

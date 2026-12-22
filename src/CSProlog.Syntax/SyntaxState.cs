@@ -19,6 +19,12 @@ internal sealed class SyntaxState
         set => this.target = new(value);
     }
 
+    // What a search for whole numbers is handed over to when it turns out to be a hard one. Null when the engine is to do all of it.
+    public FiniteDomainSearch? FiniteDomainSearch { get; set; }
+
+    // How often a search may fail before it is a hard one.
+    public int SearchPatience { get; set; }
+
     // The value of the double_quotes flag: "codes", "chars", "atom", or "string".
     public string DoubleQuotes { get; set; } = "string";
 
@@ -54,7 +60,7 @@ internal sealed class SyntaxState
             return state;
         }
         state = CreateWithoutLibrary(engine);
-        PrologLibrary.AddTo(engine);
+        PrologLibrary.Everyday.AddTo(engine);
         return state;
     }
 

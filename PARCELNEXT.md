@@ -26,7 +26,7 @@ Programs people find are written for SWI-Prolog, and so are the books, so where 
 - `atom_length/2`, `atom_concat/3`, `sub_atom/5` and their like take a number or a string where the standard has a type error, and `arg/3` gives every argument when it is not told which.
 - `bagof/3` gives its groups in the standard order of what they are grouped by.
 - An error of a builtin predicate says in its second argument which predicate it came from.
-- `1e10` is a float, `1_000_000` an integer, and `` `abc` `` a list of codes.
+- `1e10` is a float, `1_000_000` an integer, `1r3` a rational number, and `` `abc` `` a list of codes.
 
 ### What the engine has that upstream's does not
 
@@ -37,6 +37,10 @@ Programs people find are written for SWI-Prolog, and so are the books, so where 
 - **Clauses are found by an index** on any of the first four arguments, made when a call first needs it (`ClauseList.cs`). A call still sees the clauses that there were when it began.
 - **Attributed variables**, with `freeze/2`, `dif/2` and `when/2` on them (`AttributeBuiltins.cs` and `Library.pl`), and `Solution.Residue`, which says what an answer still depends on.
 - **`setup_call_cleanup/3`**, rules (`Head => Body`), and `Module:Goal`. There are no modules: the name is accepted and all predicates share one space, except the hooks of attributes, of which each module has its own.
+
+- **Rational numbers** (`Rational.cs`): `1r3`, `rdiv`, `rationalize`, and exact arithmetic with them. `1 / 3` is still a float, as in SWI-Prolog unless it is told otherwise.
+- **CLP(FD)**, `library(clpfd)`: constraints over integers, in `Constraints/` of the syntax package. It is written from SWI-Prolog's manual and not from its source, and gives the answers that the manual shows. The operators are there only once a program has asked for the library. A hard `labeling/2` takes turns with a solver that the host gives the engine (`FiniteDomainSearch`); Divooka gives it `Divooka.Optimization.Constraints`.
+- **CLP(Q) and CLP(R)**, `library(clpq)` and `library(clpr)`: linear constraints over fractions, solved exactly (`LinearStore.cs`), and the same with floats in and out. The predicates and what they mean are those of Christian Holzbaur's system, which SWI-Prolog and SICStus Prolog have; the code is not. An answer writes inequalities without fractions in front of the variables, `{2*X+Y=<16}` where the manual of SICStus Prolog shows `{X+1/2*Y=<8}`.
 
 What is still missing is in Parcel NExT's `Design/LogicProgramming.md`, with a program that counts it (`Experiments/LogicProgramming/EngineProbe`).
 

@@ -52,6 +52,9 @@ internal static class TermSorting
                 case Integer integer:
                     key.Append('I').Append(integer.Value.ToString(CultureInfo.InvariantCulture)).Append(';');
                     break;
+                case Rational rational:
+                    key.Append('R').Append(rational).Append(';');
+                    break;
                 case Float value:
                     key.Append('F').Append(BitConverter.DoubleToInt64Bits(value.Value).ToString(CultureInfo.InvariantCulture)).Append(';');
                     break;

@@ -44,7 +44,7 @@ The predicates below behave as in ISO Prolog, unless the notes say something els
 
 ## Type checks
 
-`var/1`, `nonvar/1`, `atom/1`, `integer/1`, `float/1`, `number/1`, `string/1`, `atomic/1`, `compound/1`, `callable/1`, `is_list/1`, `ground/1`, `acyclic_term/1`, `cyclic_term/1`, `is_assoc/1`.
+`var/1`, `nonvar/1`, `atom/1`, `integer/1`, `rational/1`, `rational/3`, `float/1`, `number/1`, `string/1`, `atomic/1`, `compound/1`, `callable/1`, `is_list/1`, `ground/1`, `acyclic_term/1`, `cyclic_term/1`, `is_assoc/1`.
 
 `must_be/2` throws an error when its second argument is not of the type, and `is_of_type/2` fails. The types are those of SWI-Prolog, such as `integer`, `nonneg`, `between(1, 9)`, `oneof([a, b])`, and `list(atom)`. `type_error/2`, `domain_error/2`, and the others of that kind throw an error by themselves, and `assertion/1` throws when a goal fails.
 
@@ -59,14 +59,15 @@ The predicates below behave as in ISO Prolog, unless the notes say something els
 | `random/1`, `random_between/3`, `random_member/2`, `random_permutation/2`, `set_random/1` | |
 | `arithmetic_function/1` | `:- arithmetic_function(double/1)` lets `double(4)` stand in an expression. `double/2` works it out. |
 
-Arithmetic works on integers of any size and on floats. When an integer and a float are mixed, the result is a float.
+Arithmetic works on integers of any size, on rational numbers, and on floats. A rational number is written `1r3`, with no spaces, and is always in lowest terms: `2r6` is `1r3`, and `4r2` is the integer `2`. When a float is mixed with one of the others, the result is a float.
 
 | Functions | Notes |
 | --- | --- |
 | `+`, `-`, `*`, `min`, `max`, `abs`, `sign` | |
-| `/` | Gives an integer for two integers when the division is exact, and a float otherwise. `4 / 2` is `2`, and `7 / 2` is `3.5`. With the flag `iso`, it always gives a float. |
+| `/` | Gives an integer for two integers when the division is exact, and a float otherwise. `4 / 2` is `2`, and `7 / 2` is `3.5`. With the flag `iso`, it always gives a float. A rational number makes it exact: `1r2 / 3` is `1r6`. |
+| `rdiv`, `rational`, `rationalize`, `numerator`, `denominator` | `1 rdiv 3` divides exactly and is `1r3`. `rational(0.1)` is exactly the value of the float, and `rationalize(0.1)` the simplest fraction that is rounded to it, `1r10`. |
 | `//`, `mod`, `rem`, `div` | Integers only. |
-| `**`, `^` | Give an integer for two integers, and a float otherwise or for a negative power. `2 ** 3` is `8`, and `2 ** -1` is `0.5`. With the flag `iso`, `**` always gives a float, and `2 ^ -1` is an error. |
+| `**`, `^` | Give an integer for two integers, a rational number for one of those to an integer power, and a float otherwise or for a negative power of an integer. `2 ** 3` is `8`, `2r3 ** 2` is `4r9`, and `2 ** -1` is `0.5`. With the flag `iso`, `**` always gives a float, and `2 ^ -1` is an error. |
 | `gcd`, `lcm`, `msb`, `popcount`, `getbit`, `powm`, `succ`, `plus` | Integers only. |
 | `/\`, `\/`, `xor`, `\`, `<<`, `>>` | Integers only. |
 | `float`, `float_integer_part`, `float_fractional_part` | |
@@ -76,7 +77,7 @@ Arithmetic works on integers of any size and on floats. When an integer and a fl
 | `pi`, `e`, `inf`, `nan`, `epsilon`, `max_integer`, `min_integer` | Constants. |
 | `"a"`, `[X]` | The code of the character, and the value of `X`. |
 
-An integer and a float are compared by their exact values, so `1 =:= 1.0` is true. In the standard order, `1.0` comes before `1`. Division by zero throws `evaluation_error(zero_divisor)`. A float result that is too large throws `evaluation_error(float_overflow)`, and a result that is not a number, such as `sqrt(-1)`, throws `evaluation_error(undefined)`.
+Numbers are compared by their exact values, so `1 =:= 1.0` is true, and `1r3 > 0.3333333333333333`. In the standard order, `1.0` comes before `1`. Division by zero throws `evaluation_error(zero_divisor)`. A float result that is too large throws `evaluation_error(float_overflow)`, and a result that is not a number, such as `sqrt(-1)`, throws `evaluation_error(undefined)`.
 
 ## Terms
 
@@ -95,6 +96,37 @@ An integer and a float are compared by their exact values, so `1 =:= 1.0` is tru
 | `copy_term/3`, `copy_term_nat/2`, `unifiable/3` | |
 
 The name in `Module:attr_unify_hook` is given in the head of its clauses, or by `:- module(Name, [...])` at the start of the text. A solution whose variables still have something waiting says so: the answer to `dif(X, a)` is `dif(X, a)`.
+
+## Constraints over integers
+
+`:- use_module(library(clpfd)).` brings in CLP(FD) as SWI-Prolog's manual describes it, with its operators. Without it they are not there, so that programs that use the names for something else can be read.
+
+| Predicates | Notes |
+| --- | --- |
+| `#=/2`, `#\=/2`, `#</2`, `#>/2`, `#=</2`, `#>=/2` | Between expressions with `+`, `-`, `*`, `//`, `div`, `mod`, `rem`, `^`, `abs`, `min`, `max`, and the functions of bits. They work in every direction: `7 #= X + 3` gives `X = 4`. |
+| `in/2`, `ins/2`, `in_set/2` | `X in 1..5 \/ 8`, with `inf` and `sup` for no end. |
+| `#\/1`, `#/\/2`, `#\//2`, `#\/2`, `#==>/2`, `#<==/2`, `#<==>/2` | Constraints about constraints. `X #> 3 #<==> B` gives `B` the value 1 or 0. |
+| `label/1`, `labeling/2`, `indomain/1` | Try values. The options are `leftmost`, `ff`, `ffc`, `min`, `max`, `up`, `down`, `step`, `enum`, `bisect`, `min(E)`, and `max(E)`. |
+| `all_different/1`, `all_distinct/1`, `sum/3`, `scalar_product/4`, `lex_chain/1`, `chain/2`, `tuples_in/2`, `element/3`, `global_cardinality/2`, `global_cardinality/3` | |
+| `circuit/1`, `serialized/2`, `cumulative/1`, `cumulative/2`, `disjoint2/1`, `automaton/3`, `automaton/8`, `zcompare/3`, `transpose/2` | |
+| `fd_var/1`, `fd_inf/2`, `fd_sup/2`, `fd_size/2`, `fd_dom/2`, `fd_set/2`, `fd_degree/2`, and the predicates on sets, such as `fdset_member/2` | |
+
+What is known of a variable that has no value yet is part of the answer: the answer to `X #> 3` is `X in 4..sup`. From C#, `SetFiniteDomainSearch` gives `label/1` a solver to share hard searches with.
+
+## Constraints over fractions and reals
+
+`:- use_module(library(clpq)).` brings in CLP(Q), linear constraints over rational numbers, and `library(clpr)` CLP(R), the same with floats in and out. If a program asks for both, the last one has the names, and either can be called as in `clpq:{X > 3}`.
+
+| Predicates | Notes |
+| --- | --- |
+| `{}/1` | `{2*X + 3*Y =< 16, X = Y + 1}` with `=`, `=\=`, `<`, `>`, `=<`, and `>=`, and `;` between alternatives. What is not linear, such as `{X * Y = 12}`, waits until it is. |
+| `sup/2`, `inf/2`, `sup/4`, `inf/4` | The limits of an expression. They fail when there is none. |
+| `maximize/1`, `minimize/1` | Have an expression be as large or as small as it can be. |
+| `bb_inf/3`, `bb_inf/4`, `bb_inf/5` | The least value of an expression when some variables are integers. |
+| `entailed/1` | Whether a constraint must hold. |
+| `dump/3`, `ordering/1`, `clp_type/2` | |
+
+An answer says what the constraints come to for the variables of the query, and leaves out the others.
 
 ## Database
 
@@ -175,7 +207,7 @@ Every predicate that is not in ISO Prolog is a library predicate, and so are `ap
 | `discontiguous/1`, `initialization/1` | |
 | `term_expansion/2`, `goal_expansion/2` | If your program defines them, they change the clauses and goals that are read after them. |
 | `:- if(Goal)`, `:- elif(Goal)`, `:- else`, `:- endif` | Leave out a part of the text. |
-| `use_module/1`, `use_module/2`, `ensure_loaded/1` | Succeed for the libraries whose predicates are here from the start, such as `library(lists)`. |
+| `use_module/1`, `use_module/2`, `ensure_loaded/1` | Succeed for the libraries whose predicates are here from the start, such as `library(lists)`, and bring in `library(clpfd)`, `library(clpq)`, and `library(clpr)`. |
 | `module/2`, `meta_predicate/1`, `module_transparent/1`, `style_check/1`, `debug/1`, `debug/3`, `nodebug/1`, `garbage_collect/0` | Accepted, and have no effect. All predicates share one space of names. |
 | `listing/0`, `listing/1` | `listing/1` takes `Name` or `Name/Arity`. `listing/0` lists all user predicates. |
 
