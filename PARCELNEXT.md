@@ -1,32 +1,34 @@
 # The Parcel NExT fork of C#Prolog
 
-This repository is Methodox's fork of [jsakamoto/CSharpProlog](https://github.com/jsakamoto/CSharpProlog), cloned by Parcel NExT into `External/CSharpProlog` (see `External/Setup.ps1` there). Its default branch, `vnext/master`, follows upstream's `vnext7/main` and carries only what Parcel NExT needs on top of it. Everything else in this repository, including `README.md` and `CLAUDE.md`, is upstream's and describes upstream.
+This repository is Methodox's fork of [jsakamoto/CSharpProlog](https://github.com/jsakamoto/CSharpProlog), cloned by Parcel NExT into `External/CSharpProlog` (see `External/Setup.ps1` there). Its default branch, `vnext/master`, began as upstream's `vnext7/main` and since 2026-12-21 is **a line of development of its own**: Divooka is taking logic programming seriously, and what it needs of the engine is decided and made here, whether or not upstream wants the same. Upstream is merged from only when it has something we need. `README.md`, `CLAUDE.md` and `DESIGN-DECISIONS.md` are upstream's and describe upstream; where this file says otherwise, this file is right about this repository.
 
 Parcel NExT references `src/CSProlog.Syntax/CSProlog.Syntax.csproj`, which brings in `src/CSProlog.Core`, from its `Divooka.DSL.Prolog` package.
 
-## What this fork adds
+## What is different here
 
-Upstream targets .NET 11 and C# 15; Parcel NExT targets .NET 10. Each change below is marked `Parcel NExT fork` in a comment where it is not obvious from the line itself.
+A change that differs from upstream on purpose is listed here with why, so that whoever next merges from upstream knows what to keep. So far that is only what building for .NET 10 takes: upstream targets .NET 11 and C# 15; Parcel NExT targets .NET 10. Each change below is marked `Parcel NExT fork` in a comment where it is not obvious from the line itself.
 
 - `Directory.Build.props` builds every project for .NET 10, except the site, the command line tool and its tests, whose packages (Blazor 11, PrettyPrompt 7) need .NET 11. It also silences CS8509, because the switches over `Term` are exhaustive only with closed classes.
 - C# 15 closed classes: `Term`, `ChoicePoint`, `Goal` and `PredicateEntry` are `abstract` instead, and `Term` has a `private protected` constructor so that no other assembly can derive from it.
 - C# 15 collection expression arguments: `[with(ReferenceEqualityComparer.Instance)]` is written as `new(ReferenceEqualityComparer.Instance)` in `Bindings.cs`, `TermWalker.cs` and `TermWriter.cs`.
 - `src/CSProlog.Core/DotNet10.cs` converts a `BigInteger` to the nearest `double`. .NET 10's explicit conversion truncates, while .NET 11's rounds, so without it integers above 2^53 came out one unit in the last place low (upstream's `Is_Division_OfIntegersTooLargeForAFloat` caught it). `Arithmetic.cs` calls it in the two places that convert.
 
-## Following upstream
+## Merging from upstream, when needed
 
-This fork follows upstream at **d974f84** (7.2.0, 2026-12-12). Bring in what upstream has done since, and put its new commit in this line:
+Nothing here keeps up with upstream for its own sake. Look at what it has done when we want something it has, such as a fault fixed that we have too, and take that: one commit with `git cherry-pick -n`, or everything as below. What a change of upstream's would undo here is not taken.
+
+The last of upstream taken whole is **d974f84** (7.2.0, 2026-12-12). To take everything since, and then put its new commit in this line:
 
 ```
 git remote add upstream https://github.com/jsakamoto/CSharpProlog.git   # once
 git fetch upstream vnext7/main
-git switch -c follow-upstream origin/vnext/master
+git switch -c merge-upstream origin/vnext/master
 git diff --binary d974f84 upstream/vnext7/main | git apply -3 --index
 ```
 
-A patch rather than `git merge`, because this repository squashes its pull requests: a squash keeps the files and drops upstream's commits from the history, so git takes the engine of 2020 for the last thing the two have in common, and a merge from upstream conflicts (in 37 places for 7.2.0). The patch needs only the commit named above, so it works however a pull request is merged. `git diff --stat upstream/vnext7/main` afterwards shows what this fork carries: the files listed above, and nothing else.
+A patch rather than `git merge`, because this repository squashes its pull requests: a squash keeps the files and drops upstream's commits from the history, so git takes the engine of 2020 for the last thing the two have in common, and a merge from upstream conflicts (in 37 places for 7.2.0). The patch needs only the commit named above, so it works however a pull request is merged. `git diff --stat upstream/vnext7/main` afterwards shows what is different here.
 
-Conflicts can only come from the lines listed above. If upstream has started using another .NET 11 API or C# 15 feature, back-port it the same way and add it to the list. Then, with only a .NET 10 SDK installed, check that the libraries and their tests still build and pass:
+Conflicts come from what is listed above, and will be more the further the two lines part. If upstream has started using another .NET 11 API or C# 15 feature, back-port it the same way and add it to the list. Then, with only a .NET 10 SDK installed, check that the libraries and their tests still build and pass:
 
 ```
 dotnet test --project tests/CSProlog.Core.Test/CSProlog.Core.Test.csproj
@@ -36,7 +38,7 @@ dotnet test --project tests/CSProlog.Interaction.Test/CSProlog.Interaction.Test.
 
 If upstream's API changed, `Divooka.DSL.Prolog` in Parcel NExT is the one place that needs to follow it.
 
-When Parcel NExT moves to .NET 11 or later, this fork can be dropped in favour of the `CSProlog` package on NuGet.
+A change that upstream may want is still worth offering, each by itself with its measurement; whether it is taken decides nothing here. The Mozilla Public License 2.0 asks that changes to its files stay under it and open, which this repository does.
 
 ## History
 
