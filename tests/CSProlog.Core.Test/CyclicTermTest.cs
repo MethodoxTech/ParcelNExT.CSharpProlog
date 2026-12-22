@@ -5,15 +5,14 @@ namespace CSProlog.Test;
 public class CyclicTermTest
 {
     [Test]
-    public void CyclicSolution_ThrowsInsteadOfCrashing()
+    // The value goes round once, and ends in the variable that it is the value of.
+    public void CyclicSolution_EndsInItsOwnVariable()
     {
         var engine = new PrologEngine();
         var x = new Var("X");
-        Assert.Throws<PrologException>(() => engine.Solve(C("=", x, C("f", x))).ToList())
-            .IsError(C("type_error", A("acyclic_term"), x));
+        engine.Solve(C("=", x, C("f", x))).Single()[x].Is(C("f", x));
         var l = new Var("L");
-        Assert.Throws<PrologException>(() => engine.Solve(C("=", l, C(".", A("a"), l))).ToList())
-            .IsError(C("type_error", A("acyclic_term"), l));
+        engine.Solve(C("=", l, C(".", A("a"), l))).Single()[l].Is(C(".", A("a"), l));
     }
 
     // The ball holds the cyclic term, so catch/3 cannot copy it as it copies other balls.

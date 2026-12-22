@@ -8,11 +8,14 @@ internal static class Dcg
     public static Term TranslateRule(Compound rule)
     {
         var head = rule.ArgumentSpan[0];
-        if (head is Compound { Name: ",", ArgumentSpan.Length: 2 })
-        {
-            throw new PrologException(new Compound("error", new Compound("representation_error", new Atom("dcg_pushback")), new Var("_")));
-        }
         var (start, end) = (new Var("S0"), new Var("S"));
+        if (head is Compound { Name: ",", ArgumentSpan.Length: 2 } pushback)
+        {
+            // Head, Pushback --> Body: what the body leaves gets the terminals of Pushback in front of it.
+            var rest = new Var("S1");
+            return new Compound(":-", AddArguments(pushback.ArgumentSpan[0], start, end),
+                new Compound(",", TranslateBody(rule.ArgumentSpan[1], start, rest), TranslateBody(pushback.ArgumentSpan[1], end, rest)));
+        }
         return new Compound(":-", AddArguments(head, start, end), TranslateBody(rule.ArgumentSpan[1], start, end));
     }
 
@@ -40,6 +43,11 @@ internal static class Dcg
                 return new Compound(",", body, new Compound("=", start, end));
             case Atom { Name: Atom.EmptyListName }:
                 return new Compound("=", start, end);
+            case PrologString text:
+                return new Compound("=", start, AppendTail(Text.Codes(text.Text), end));
+            case Compound { Name: "*->", ArgumentSpan.Length: 2 } softCut:
+                var afterFirst = new Var("S1");
+                return new Compound("*->", TranslateBody(softCut.ArgumentSpan[0], start, afterFirst), TranslateBody(softCut.ArgumentSpan[1], afterFirst, end));
             case Compound { IsListCell: true }:
                 return new Compound("=", start, AppendTail(body, end));
             case Atom or Compound:

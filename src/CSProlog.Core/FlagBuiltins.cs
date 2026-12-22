@@ -16,6 +16,15 @@ internal static class FlagBuiltins
         engine.DefineFlag("bounded", static () => new Atom("false"));
         engine.DefineFlag("max_arity", static () => new Atom("unbounded"));
         engine.DefineFlag("integer_rounding_function", static () => new Atom("toward_zero"));
+        engine.DefineFlag("iso", () => new Atom(engine.Iso ? "true" : "false"), value =>
+        {
+            if (value is not Atom { Name: "true" or "false" } atom)
+            {
+                return false;
+            }
+            engine.Iso = atom.Name == "true";
+            return true;
+        });
         engine.DefineFlag("occurs_check", () => new Atom(engine.OccursCheck ? "true" : "false"), value =>
         {
             switch (value)

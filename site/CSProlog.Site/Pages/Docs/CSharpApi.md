@@ -24,7 +24,7 @@ A Prolog term is one of five C# types, which all derive from `Term`. Terms never
 - Two `Var` objects are different variables, even if they have the same name. Keep the object in a C# variable to use it again.
 - `Integer` holds a `BigInteger`, so it can be of any size.
 - `Float` holds a `double`. It cannot be infinity or NaN, so `new Float(double.NaN)` throws `ArgumentOutOfRangeException`.
-- A number in a solution can be an `Integer` or a `Float`. For example, `X is 4 / 2` gives the `Float` `2.0`, not the `Integer` `2`, so check the type with a pattern such as `solution[x] is Float { Value: var value }`.
+- A number in a solution can be an `Integer` or a `Float`. For example, `X is 4 / 2` gives the `Integer` `2`, and `X is 7 / 2` the `Float` `3.5`, so check the type with a pattern such as `solution[x] is Float { Value: var value }`.
 - A compound term needs at least one argument.
 
 `Term.CreateList` builds a Prolog list.

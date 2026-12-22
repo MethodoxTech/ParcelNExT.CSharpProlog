@@ -37,8 +37,29 @@ internal sealed class NondeterministicBuiltin(NondeterministicPredicate predicat
 /// </summary>
 internal sealed class UserPredicate : PredicateEntry
 {
+    // Only predicate_property/2 asks. The engine lets every predicate of the user's change.
+    public bool IsDynamic { get; set; }
+
     // Immutable, so a running call keeps the set of clauses it started with (the logical update view).
     public ImmutableList<Clause> Clauses { get; set; } = [];
+}
+
+/// <summary>
+/// A predicate of the library, written in Prolog. Its clauses do not change, so all engines share them.
+/// </summary>
+internal sealed class LibraryPredicate : PredicateEntry
+{
+    public LibraryPredicate(string name, ImmutableList<Clause> clauses)
+    {
+        this.Name = name;
+        this.Clauses = clauses;
+        this.IsLibrary = true;
+    }
+
+    // The private name, which the heads of the clauses have. A program calls the predicate by its public name.
+    public string Name { get; }
+
+    public ImmutableList<Clause> Clauses { get; }
 }
 
 /// <summary>

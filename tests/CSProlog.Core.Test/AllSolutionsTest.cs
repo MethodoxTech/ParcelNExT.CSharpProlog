@@ -84,10 +84,10 @@ public class AllSolutionsTest
         var (n, a, l) = (new Var("N"), new Var("A"), new Var("L"));
         var groups = engine.Solve(C("bagof", n, C("age", n, a), l)).Select(s => (s[a], s[l])).ToList();
         groups.Is(
+            (I(5), L(A("tom"))),
             (I(7), L(A("peter"))),
-            (I(11), L(A("ann"), A("mike"))),
             (I(8), L(A("pat"))),
-            (I(5), L(A("tom"))));
+            (I(11), L(A("ann"), A("mike"))));
     }
 
     // Witnesses that are variants, such as f(_A) and f(_B), make one group. f(_C, _C) and f(_D, _E) are not variants.
@@ -102,7 +102,11 @@ public class AllSolutionsTest
         engine.AddClause(C("p", C("h", c, c), I(4)));
         engine.AddClause(C("p", C("h", d, e), I(5)));
         var (w, x, l) = (new Var("W"), new Var("X"), new Var("L"));
-        engine.Solve(C("bagof", x, C("p", w, x), l)).Select(s => s[l]).Is(L(I(1), I(3)), L(I(2)), L(I(4)), L(I(5)));
+        var bags = engine.Solve(C("bagof", x, C("p", w, x), l)).Select(s => s[l]).ToList();
+        bags[..2].Is(L(I(2)), L(I(1), I(3)));
+
+        // These two differ only in their variables, whose order is up to the system.
+        bags[2..].OrderBy(bag => bag.ToString(), StringComparer.Ordinal).Is(L(I(4)), L(I(5)));
     }
 
     [Test]

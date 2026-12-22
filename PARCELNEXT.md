@@ -6,12 +6,37 @@ Parcel NExT references `src/CSProlog.Syntax/CSProlog.Syntax.csproj`, which bring
 
 ## What is different here
 
-A change that differs from upstream on purpose is listed here with why, so that whoever next merges from upstream knows what to keep. So far that is only what building for .NET 10 takes: upstream targets .NET 11 and C# 15; Parcel NExT targets .NET 10. Each change below is marked `Parcel NExT fork` in a comment where it is not obvious from the line itself.
+A change that differs from upstream on purpose is listed here with why, so that whoever next merges from upstream knows what to keep.
+
+### Building for .NET 10
+
+Upstream targets .NET 11 and C# 15; Parcel NExT targets .NET 10. Each change below is marked `Parcel NExT fork` in a comment where it is not obvious from the line itself.
 
 - `Directory.Build.props` builds every project for .NET 10, except the site, the command line tool and its tests, whose packages (Blazor 11, PrettyPrompt 7) need .NET 11. It also silences CS8509, because the switches over `Term` are exhaustive only with closed classes.
 - C# 15 closed classes: `Term`, `ChoicePoint`, `Goal` and `PredicateEntry` are `abstract` instead, and `Term` has a `private protected` constructor so that no other assembly can derive from it.
 - C# 15 collection expression arguments: `[with(ReferenceEqualityComparer.Instance)]` is written as `new(ReferenceEqualityComparer.Instance)` in `Bindings.cs`, `TermWalker.cs` and `TermWriter.cs`.
 - `src/CSProlog.Core/DotNet10.cs` converts a `BigInteger` to the nearest `double`. .NET 10's explicit conversion truncates, while .NET 11's rounds, so without it integers above 2^53 came out one unit in the last place low (upstream's `Is_Division_OfIntegersTooLargeForAFloat` caught it). `Arithmetic.cs` calls it in the two places that convert.
+
+### The language: SWI-Prolog where ISO Prolog and it differ
+
+Programs people find are written for SWI-Prolog, and so are the books, so where the standard says one thing and SWI-Prolog another this fork does what SWI-Prolog's manual says. Upstream follows the standard, and its tests for these cases are changed here. `:- set_prolog_flag(iso, true).` brings back the standard's arithmetic, and `:- set_prolog_flag(double_quotes, codes).` its double quotes.
+
+- `"abc"` is a string, a type of its own (`PrologString`), and not a list of codes. `phrase/2` takes one as the list of its codes, which SWI-Prolog does not, so that a grammar asked with `"..."` works whichever way the flag stands.
+- `4 / 2` is `2`, `2 ** 3` is `8` and `2 ^ -1` is `0.5`. The standard has `2.0`, `8.0` and an error.
+- `atom_length/2`, `atom_concat/3`, `sub_atom/5` and their like take a number or a string where the standard has a type error, and `arg/3` gives every argument when it is not told which.
+- `bagof/3` gives its groups in the standard order of what they are grouped by.
+- An error of a builtin predicate says in its second argument which predicate it came from.
+- `1e10` is a float, `1_000_000` an integer, and `` `abc` `` a list of codes.
+
+### What the engine has that upstream's does not
+
+- **The everyday predicates**, 218 of them (each number of arguments counted by itself): strings and text (`TextBuiltins.cs`), terms, lists, numbers and global variables (`EverydayBuiltins.cs`), `format/2` and output as text (`FormatText.cs`, `OutputBuiltins.cs`), `term_expansion/2`, `goal_expansion/2` and conditional compilation (`Expansion.cs`), and `maplist`, `foldl`, `aggregate_all`, association lists, `must_be` and the rest that is written in Prolog (`Library.pl`, read once a process by `PrologLibrary.cs`). The reference is `site/CSProlog.Site/Pages/Docs/BuiltinPredicates.md`. All of them are library predicates, which a program replaces by defining its own; the library calls itself by private names, so it does not notice. The soft cut `*->` is in the machine.
+- **A term may be as deep as memory allows.** Copying, comparing, evaluating, reading or printing a term 100,000 deep overflowed the stack, which ends the process and cannot be caught. `DeepRecursion.cs` goes on with a new stack instead. In a browser, which has no second thread, it is a `resource_error`.
+- **Cyclic terms do not hang.** `X = f(X), Y = f(Y), X = Y` never came back, nor did `length/2` of a list that is its own tail. An answer that is cyclic is shown as `X = f(X)`, where it was an error.
+- **A clause whose first argument cannot match is passed over**, without trying it, and the last one that can leaves no choice behind. This is not an index: the clauses are still walked one by one.
+- **A clause is copied for a call by code of its own** (`Clause.Rename`). It is most of what a call costs.
+
+What is still missing is in Parcel NExT's `Design/LogicProgramming.md`, with a program that counts it (`Experiments/LogicProgramming/EngineProbe`).
 
 ## Merging from upstream, when needed
 

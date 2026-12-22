@@ -28,15 +28,22 @@ internal sealed class ClauseChoicePoint(int mark, Goal? continuation, Term goal,
 
     public int CutBarrier { get; } = cutBarrier;
 
+    // The clause to try next. The clauses before it have been tried, or cannot match.
     public int NextIndex { get; set; }
+
+    // The first argument of the goal, when it is known. A clause whose first argument is something else is passed over,
+    // so that the last clause that can match leaves no choice behind.
+    public Term? FirstArgument { get; init; }
 }
 
 /// <summary>
 /// The running iterator of a nondeterministic builtin predicate.
 /// </summary>
-internal sealed class IteratorChoicePoint(int mark, Goal? continuation, IEnumerator<bool> iterator, TraceBox? box)
+internal sealed class IteratorChoicePoint(int mark, Goal? continuation, IEnumerator<bool> iterator, PredicateIndicator indicator, TraceBox? box)
     : ChoicePoint(mark, continuation)
 {
+    public PredicateIndicator Indicator { get; } = indicator;
+
     public TraceBox? Box { get; } = box;
 
     public IEnumerator<bool> Iterator { get; } = iterator;
@@ -45,7 +52,11 @@ internal sealed class IteratorChoicePoint(int mark, Goal? continuation, IEnumera
 /// <summary>
 /// One more way to go on, such as the right branch of a disjunction. Backtracking runs its continuation once.
 /// </summary>
-internal sealed class AlternativeChoicePoint(int mark, Goal? continuation) : ChoicePoint(mark, continuation);
+internal sealed class AlternativeChoicePoint(int mark, Goal? continuation) : ChoicePoint(mark, continuation)
+{
+    // Set by a soft cut. It takes this way out without the choices made after it, which a cut would remove too.
+    public bool IsCut { get; set; }
+}
 
 /// <summary>
 /// A running <c>catch/3</c>. Backtracking into it just fails.

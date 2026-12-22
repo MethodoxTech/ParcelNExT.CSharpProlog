@@ -84,6 +84,8 @@ public class ReadTest
         Read("1.0e10").Is(F(1e10));
         Read("1.5E-3").Is(F(0.0015));
         Read("2.0e+2").Is(F(200.0));
+        Read("1e10").Is(F(1e10));
+        Read("1_000.5").Is(F(1000.5));
         Read("f(1.5, 2)").Is(C("f", F(1.5), I(2)));
         Read("[1.5]").Is(Term.CreateList(F(1.5)));
         Read("- 1.5").Is(C("-", F(1.5)));

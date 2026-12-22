@@ -90,13 +90,11 @@ public class ConsultTest
     }
 
     [Test]
-    public void Dcg_PushbackIsNotSupported()
+    public void Dcg_Pushback()
     {
         var engine = new PrologEngine();
-        var exception = Assert.Throws<PrologException>(() => engine.Consult("p, [x] --> q."))!;
-        var error = exception.ErrorTerm.IsInstanceOf<Compound>();
-        error.Name.Is("error");
-        error.Arguments[0].Is(new Compound("representation_error", new Atom("dcg_pushback")));
+        engine.Consult("p, [x, y] --> [a].");
+        engine.Solve("phrase(p, [a, b], R), R == [x, y, b].").Count().Is(1);
     }
 
     [Test]

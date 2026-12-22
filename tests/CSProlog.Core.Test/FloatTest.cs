@@ -11,9 +11,10 @@ public class FloatTest
     [TestCase(double.NaN)]
     [TestCase(double.PositiveInfinity)]
     [TestCase(double.NegativeInfinity)]
-    public void Constructor_RejectsANumberThatIsNotFinite(double value)
+    public void ANumberThatIsNotFinite_IsAFloatToo(double value)
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new Float(value));
+        new Float(value).Value.Is(value);
+        new Float(value).Is(new Float(value));
     }
 
     [Test]

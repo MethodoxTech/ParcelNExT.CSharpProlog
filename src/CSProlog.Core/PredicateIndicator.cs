@@ -12,5 +12,11 @@ internal readonly record struct PredicateIndicator(string Name, int Arity)
         _ => throw new ArgumentException("The term must be an atom or a compound term.", nameof(callable)),
     };
 
+    // Library predicates written in Prolog call one another by names of their own, so that a program can redefine a public one
+    // without breaking the others. An error names the public one.
+    public const string LibraryPrefix = "$library:";
+
+    public PredicateIndicator WithoutLibraryPrefix() => this.Name.StartsWith(LibraryPrefix, StringComparison.Ordinal) ? this with { Name = this.Name[LibraryPrefix.Length..] } : this;
+
     public Term ToTerm() => new Compound("/", new Atom(this.Name), new Integer(this.Arity));
 }

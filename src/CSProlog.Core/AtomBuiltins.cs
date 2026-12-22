@@ -5,15 +5,16 @@ using System.Text;
 namespace CSProlog;
 
 /// <summary>
-/// Builtin predicates for atoms and characters. Lengths and positions count Unicode code points.
+/// Builtin predicates for atoms and characters. They take a number or a string where ISO Prolog wants an atom, as SWI-Prolog does.
+/// Lengths and positions count Unicode code points.
 /// </summary>
 internal static class AtomBuiltins
 {
     public static void Register(PrologEngine engine)
     {
         engine.DefineDeterministicPredicate("atom_length", 2, AtomLength);
-        engine.DefineNondeterministicPredicate("atom_concat", 3, AtomConcat);
-        engine.DefineNondeterministicPredicate("sub_atom", 5, SubAtom);
+        engine.DefineNondeterministicPredicate("atom_concat", 3, static (context, arguments) => TextBuiltins.Concat(context, arguments, static text => new Atom(text)));
+        engine.DefineNondeterministicPredicate("sub_atom", 5, static (context, arguments) => Sub(context, arguments, static text => new Atom(text)));
         engine.DefineDeterministicPredicate("atom_chars", 2, static (context, arguments) => AtomText(context, arguments, TextKind.Chars));
         engine.DefineDeterministicPredicate("atom_codes", 2, static (context, arguments) => AtomText(context, arguments, TextKind.Codes));
         engine.DefineDeterministicPredicate("char_code", 2, CharCode);
@@ -29,39 +30,23 @@ internal static class AtomBuiltins
 
     private static bool AtomLength(PredicateContext context, IReadOnlyList<Term> arguments)
     {
-        var atom = RequireAtom(context, arguments[0]);
+        var text = Text.Require(context, arguments[0], lists: false);
         var length = context.Resolve(arguments[1]);
         if (length is not Var)
         {
             TermBuiltins.RequireNonNegative(context, length);
         }
-        return context.Unify(length, new Integer(RuneCount(atom.Name)));
+        return context.Unify(length, new Integer(Text.Length(text)));
     }
 
-    private static IEnumerable<bool> AtomConcat(PredicateContext context, IReadOnlyList<Term> arguments)
+    // sub_atom/5 and sub_string/5, which differ in what they make of the part they find.
+    public static IEnumerable<bool> Sub(PredicateContext context, IReadOnlyList<Term> arguments, Func<string, Term> make)
     {
-        var first = OptionalAtom(context, arguments[0]);
-        var second = OptionalAtom(context, arguments[1]);
-        if (first is not null && second is not null)
-        {
-            yield return context.Unify(arguments[2], new Atom(first.Name + second.Name));
-            yield break;
-        }
-        var whole = OptionalAtom(context, arguments[2]) ?? throw PrologErrors.InstantiationError();
-        var text = whole.Name;
-        foreach (var start in RuneStarts(text))
-        {
-            yield return context.Unify(arguments[0], new Atom(text[..start])) && context.Unify(arguments[1], new Atom(text[start..]));
-        }
-    }
-
-    private static IEnumerable<bool> SubAtom(PredicateContext context, IReadOnlyList<Term> arguments)
-    {
-        var text = RequireAtom(context, arguments[0]).Name;
+        var text = Text.Require(context, arguments[0], lists: false);
         var starts = RuneStarts(text);
         var count = starts.Length - 1;
         var bounds = new[] { arguments[1], arguments[2], arguments[3] }.Select(argument => OptionalNonNegative(context, argument)).ToArray();
-        var sub = OptionalAtom(context, arguments[4]);
+        var sub = Text.Of(context, arguments[4], lists: false);
 
         // A position or a length past the end of the atom has no answer. It may not fit in an int.
         if (bounds.Any(bound => bound > count))
@@ -73,10 +58,10 @@ internal static class AtomBuiltins
         if (sub is not null)
         {
             // The sub atom is whole code points, so a match that starts at a code point boundary also ends at one.
-            var subCount = RuneCount(sub.Name);
+            var subCount = Text.Length(sub);
             for (var b = 0; b + subCount <= count; b++)
             {
-                if (text.AsSpan(starts[b]).StartsWith(sub.Name, StringComparison.Ordinal))
+                if (text.AsSpan(starts[b]).StartsWith(sub, StringComparison.Ordinal))
                 {
                     yield return Answer(b, subCount);
                 }
@@ -89,7 +74,7 @@ internal static class AtomBuiltins
             {
                 if (after is null || count - b - l == after)
                 {
-                    yield return Answer(b, l) && context.Unify(arguments[4], new Atom(text[starts[b]..starts[b + l]]));
+                    yield return Answer(b, l) && context.Unify(arguments[4], make(text[starts[b]..starts[b + l]]));
                 }
             }
         }
@@ -105,7 +90,7 @@ internal static class AtomBuiltins
         var atom = context.Resolve(arguments[0]);
         return atom switch
         {
-            Atom known => context.Unify(arguments[1], ToList(known.Name, kind)),
+            Atom or Integer or Float or PrologString => context.Unify(arguments[1], ToList(Text.OfAtomic(atom)!, kind)),
             Var => context.Unify(atom, new Atom(FromList(context, arguments[1], kind))),
             _ => throw PrologErrors.TypeError("atom", context.ResolveDeep(atom)),
         };
@@ -147,7 +132,7 @@ internal static class AtomBuiltins
     {
         var span = text.AsSpan().TrimStart();
         var negative = span.StartsWith("-");
-        if (negative)
+        if (negative || span.StartsWith("+"))
         {
             span = span[1..];
         }
@@ -157,6 +142,19 @@ internal static class AtomBuiltins
             return double.IsFinite(value) ? new Float(negative ? -value : value) : throw PrologErrors.SyntaxError("illegal_number");
         }
         return new Integer(ParseInteger(span, negative));
+    }
+
+    // Null for text that is not a number.
+    public static Term? TryParseNumber(string text)
+    {
+        try
+        {
+            return ParseNumber(text);
+        }
+        catch (PrologException)
+        {
+            return null;
+        }
     }
 
     // Digits, a dot, digits, and an optional exponent, such as "1.5" or "1.0e-3". "1.", ".5", and "1e3" are not floats.
@@ -257,32 +255,11 @@ internal static class AtomBuiltins
             : throw PrologErrors.RepresentationError("character_code");
     }
 
-    private static Atom RequireAtom(PredicateContext context, Term term)
-        => OptionalAtom(context, term) ?? throw PrologErrors.InstantiationError();
-
-    // Null for an unbound variable. An error for anything that is not an atom.
-    private static Atom? OptionalAtom(PredicateContext context, Term term) => context.Resolve(term) switch
-    {
-        Atom atom => atom,
-        Var => null,
-        var other => throw PrologErrors.TypeError("atom", context.ResolveDeep(other)),
-    };
-
     private static BigInteger? OptionalNonNegative(PredicateContext context, Term term)
         => context.Resolve(term) is Var ? null : TermBuiltins.RequireNonNegative(context, term);
 
-    private static int RuneCount(string text)
-    {
-        var count = 0;
-        foreach (var _ in text.EnumerateRunes())
-        {
-            count++;
-        }
-        return count;
-    }
-
     // The UTF-16 index where each code point starts, and the length of the text at the end. Positions count code points.
-    private static int[] RuneStarts(string text)
+    public static int[] RuneStarts(string text)
     {
         var starts = new List<int>(text.Length + 1);
         var index = 0;

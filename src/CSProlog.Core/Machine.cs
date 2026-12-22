@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 namespace CSProlog;
 
 /// <summary>
@@ -29,6 +31,9 @@ internal sealed class Machine : IDisposable
     // The traced call whose inside is skipped by TraceAction.Skip, until it exits or fails.
     private TraceBox? skipping;
 
+    // The predicate that is running now, to say where an error came from.
+    private PredicateIndicator running;
+
     // The goals that follow the work that may throw now. A catch is active while its exit marker is in them.
     private Goal? faultContinuation;
 
@@ -41,7 +46,8 @@ internal sealed class Machine : IDisposable
         this.goals = new CallGoal(query, 0, null);
     }
 
-    public Term ResolveDeep(Term term) => this.bindings.ResolveDeep(term);
+    // The value of a variable of the query. An answer may be a cyclic term, which then ends in the variable it goes back to.
+    public Term ResolveAnswer(Term term) => TermWalker.MapWithCycles(term, this.bindings.Resolve);
 
     // Runs until a solution, the end, or the deadline (a Stopwatch timestamp). At the deadline it pauses, and the next call goes on.
     public MachineStatus Next(long? deadline)
@@ -104,6 +110,7 @@ internal sealed class Machine : IDisposable
             }
             catch (PrologException exception)
             {
+                exception.AddContext(this.running.WithoutLibraryPrefix());
                 // Not an exception filter, because TryCatch changes the machine and disposes iterators.
                 if (!this.TryCatch(exception))
                 {
@@ -121,6 +128,7 @@ internal sealed class Machine : IDisposable
         {
             CallGoal call => this.StepCall(call),
             CutGoal cut => this.StepCut(cut),
+            SoftCutGoal cut => StepSoftCut(cut),
             CatchExitGoal exit => this.StepCatchExit(exit),
             FindallCollectGoal collect => this.StepFindallCollect(collect),
             TraceExitGoal exit => this.StepTraceExit(exit),
@@ -196,6 +204,13 @@ internal sealed class Machine : IDisposable
         return true;
     }
 
+    // The condition of *-> has an answer, so the else branch is not tried any more, while the condition can still be asked for more.
+    private static bool StepSoftCut(SoftCutGoal cut)
+    {
+        cut.Else.IsCut = true;
+        return true;
+    }
+
     private bool StepCatchExit(CatchExitGoal exit)
     {
         // When the goal of catch/3 left no choice points, the catch choice point is not needed any more.
@@ -210,6 +225,7 @@ internal sealed class Machine : IDisposable
     {
         this.currentDepth = goal.Depth;
         var term = this.bindings.Resolve(goal.Term);
+        this.running = term is Atom or Compound ? PredicateIndicator.Of(term) : new("call", 1);
 
         // A goal given as a variable acts like call/1, so a cut inside it stays inside it.
         var cutBarrier = goal.Term is Var ? this.choicePoints.Count : goal.CutBarrier;
@@ -228,6 +244,9 @@ internal sealed class Machine : IDisposable
                 return true;
             case Compound { ArgumentSpan.Length: 2 } compound when compound.Name == "->":
                 this.StepIfThenElse(compound.ArgumentSpan[0], compound.ArgumentSpan[1], null, cutBarrier);
+                return true;
+            case Compound { ArgumentSpan.Length: 2 } compound when compound.Name == "*->":
+                this.goals = this.NewCallGoal(compound.ArgumentSpan[0], this.choicePoints.Count, this.NewCallGoal(compound.ArgumentSpan[1], cutBarrier, this.goals));
                 return true;
             case Compound { ArgumentSpan.Length: 1 } compound when compound.Name is "\\+" or "not":
                 this.StepNegation(compound.ArgumentSpan[0]);
@@ -266,6 +285,13 @@ internal sealed class Machine : IDisposable
         if (left is Compound { Name: "->", ArgumentSpan.Length: 2 } ifThen)
         {
             this.StepIfThenElse(ifThen.ArgumentSpan[0], ifThen.ArgumentSpan[1], right, cutBarrier);
+            return;
+        }
+        if (left is Compound { Name: "*->", ArgumentSpan.Length: 2 } softCut)
+        {
+            var otherwise = new AlternativeChoicePoint(this.bindings.Mark, this.NewCallGoal(right, cutBarrier, this.goals));
+            this.choicePoints.Add(otherwise);
+            this.goals = this.NewCallGoal(softCut.ArgumentSpan[0], this.choicePoints.Count, new SoftCutGoal(otherwise, this.NewCallGoal(softCut.ArgumentSpan[1], cutBarrier, this.goals)));
             return;
         }
         this.choicePoints.Add(new AlternativeChoicePoint(this.bindings.Mark, this.NewCallGoal(right, cutBarrier, this.goals)));
@@ -384,7 +410,8 @@ internal sealed class Machine : IDisposable
         {
             DeterministicBuiltin builtin => builtin.Predicate(this.context, arguments),
             NondeterministicBuiltin builtin => this.CallIterator(builtin, arguments, box),
-            UserPredicate predicate => this.CallClauses(predicate, goal, depth, box),
+            UserPredicate predicate => this.CallClauses(predicate.Clauses, goal, depth, box),
+            LibraryPredicate predicate => this.CallClauses(predicate.Clauses, goal is Compound call && call.Name != predicate.Name ? call.Rename(predicate.Name) : goal, depth, box),
             ExpandingBuiltin builtin => this.CallExpanding(builtin, arguments),
             ControlConstruct => throw new InvalidOperationException($"The control construct {indicator.Name}/{indicator.Arity} must be handled by the machine."),
         };
@@ -398,19 +425,26 @@ internal sealed class Machine : IDisposable
 
     private bool CallIterator(NondeterministicBuiltin builtin, IReadOnlyList<Term> arguments, TraceBox? box)
     {
-        var choicePoint = new IteratorChoicePoint(this.bindings.Mark, this.goals, builtin.Predicate(this.context, arguments).GetEnumerator(), box);
+        var choicePoint = new IteratorChoicePoint(this.bindings.Mark, this.goals, builtin.Predicate(this.context, arguments).GetEnumerator(), this.running, box);
         this.choicePoints.Add(choicePoint);
         return this.ResumeIterator(choicePoint);
     }
 
-    private bool CallClauses(UserPredicate predicate, Term goal, int depth, TraceBox? box)
+    private bool CallClauses(ImmutableList<Clause> clauses, Term goal, int depth, TraceBox? box)
     {
-        var clauses = predicate.Clauses;
         if (clauses.IsEmpty)
         {
             return false;
         }
-        var choicePoint = new ClauseChoicePoint(this.bindings.Mark, this.goals, goal, clauses, this.choicePoints.Count, depth, box);
+        var choicePoint = new ClauseChoicePoint(this.bindings.Mark, this.goals, goal, clauses, this.choicePoints.Count, depth, box)
+        {
+            FirstArgument = goal is Compound compound && this.bindings.Resolve(compound.ArgumentSpan[0]) is { } first and not Var ? first : null,
+        };
+        this.SkipClauses(choicePoint);
+        if (choicePoint.NextIndex == clauses.Count)
+        {
+            return false;
+        }
         this.choicePoints.Add(choicePoint);
         return this.ResumeClauses(choicePoint);
     }
@@ -421,6 +455,7 @@ internal sealed class Machine : IDisposable
         while (choicePoint.NextIndex < choicePoint.Clauses.Count)
         {
             var clause = choicePoint.Clauses[choicePoint.NextIndex++];
+            this.SkipClauses(choicePoint);
             if (choicePoint.NextIndex == choicePoint.Clauses.Count)
             {
                 this.choicePoints.RemoveAt(this.choicePoints.Count - 1);
@@ -437,10 +472,24 @@ internal sealed class Machine : IDisposable
         return false;
     }
 
+    // Goes past the clauses that cannot match, going by the first argument.
+    private void SkipClauses(ClauseChoicePoint choicePoint)
+    {
+        if (choicePoint.FirstArgument is not { } first)
+        {
+            return;
+        }
+        while (choicePoint.NextIndex < choicePoint.Clauses.Count && !choicePoint.Clauses[choicePoint.NextIndex].MayMatch(first))
+        {
+            choicePoint.NextIndex++;
+        }
+    }
+
     // The choice point must be on top. It is removed and disposed when the iterator ends.
     private bool ResumeIterator(IteratorChoicePoint choicePoint)
     {
         this.faultContinuation = choicePoint.Continuation;
+        this.running = choicePoint.Indicator;
         while (choicePoint.Iterator.MoveNext())
         {
             if (choicePoint.Iterator.Current)
@@ -449,6 +498,9 @@ internal sealed class Machine : IDisposable
                 return true;
             }
             this.bindings.UndoTo(choicePoint.Mark);
+
+            // An answer that did not fit is not a step of the machine, and there can be endlessly many of them.
+            this.cancellationToken.ThrowIfCancellationRequested();
         }
         this.choicePoints.RemoveAt(this.choicePoints.Count - 1);
         choicePoint.Iterator.Dispose();
@@ -503,6 +555,10 @@ internal sealed class Machine : IDisposable
     private bool ResumeAlternative(AlternativeChoicePoint choicePoint)
     {
         this.choicePoints.RemoveAt(this.choicePoints.Count - 1);
+        if (choicePoint.IsCut)
+        {
+            return false;
+        }
         this.goals = choicePoint.Continuation;
         return true;
     }

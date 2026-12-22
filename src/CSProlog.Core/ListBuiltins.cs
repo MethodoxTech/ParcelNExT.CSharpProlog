@@ -73,6 +73,7 @@ internal static class ListBuiltins
             {
                 return true;
             }
+            context.CancellationToken.ThrowIfCancellationRequested();
             current = context.Resolve(cell.ArgumentSpan[1]);
         }
         return current is Var && context.Unify(current, ListShape.Build([arguments[0]], new Var("_")));

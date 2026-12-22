@@ -6,11 +6,12 @@ namespace CSProlog;
 internal sealed class Bindings(PrologEngine engine)
 {
     private readonly Dictionary<Var, Term> values = new(ReferenceEqualityComparer.Instance);
-    // A binding, or an entry of the variable order. Both are undone on backtracking.
-    private readonly List<(Var Variable, bool IsOrder)> trail = [];
+    // A variable that was bound or got its place in the variable order, or a global variable that was set. All are undone on backtracking.
+    private readonly List<(object Item, bool IsOrder)> trail = [];
     private readonly Stack<(Term Left, Term Right)> pending = [];
     private readonly Stack<Term> occursPending = [];
     private readonly Dictionary<Var, long> variableOrder = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<string, Term> globals = [];
 
     public int Mark => this.trail.Count;
 
@@ -26,9 +27,14 @@ internal sealed class Bindings(PrologEngine engine)
     public Term ResolveDeep(Term term) => TermWalker.Map(term, this.Resolve, static variable => variable);
 
     // Like ResolveDeep, but unbound variables become fresh ones, as ISO requires for the ball of throw/1.
-    public Term CopyResolved(Term term)
+    // The variables of "shared" stay as they are.
+    public Term CopyResolved(Term term, IEnumerable<Var>? shared = null)
     {
         var fresh = new Dictionary<Var, Var>(ReferenceEqualityComparer.Instance);
+        foreach (var variable in shared ?? [])
+        {
+            fresh[variable] = variable;
+        }
         return TermWalker.Map(term, this.Resolve, variable =>
         {
             if (!fresh.TryGetValue(variable, out var renamed))
@@ -66,8 +72,13 @@ internal sealed class Bindings(PrologEngine engine)
     {
         for (var i = this.trail.Count - 1; i >= mark; i--)
         {
-            var (variable, isOrder) = this.trail[i];
-            if (isOrder)
+            var (item, isOrder) = this.trail[i];
+            if (item is not Var variable)
+            {
+                var (name, previous) = (GlobalSet)item;
+                this.RestoreGlobal(name, previous);
+            }
+            else if (isOrder)
             {
                 this.variableOrder.Remove(variable);
             }
@@ -79,6 +90,29 @@ internal sealed class Bindings(PrologEngine engine)
         this.trail.RemoveRange(mark, this.trail.Count - mark);
     }
 
+    // The global variables that b_setval/2 set in this query. Those of nb_setval/2 belong to the engine.
+    public Term? GetGlobal(string name) => this.globals.GetValueOrDefault(name);
+
+    public void SetGlobal(string name, Term? value)
+    {
+        this.trail.Add((new GlobalSet(name, this.GetGlobal(name)), false));
+        this.RestoreGlobal(name, value);
+    }
+
+    private void RestoreGlobal(string name, Term? value)
+    {
+        if (value is null)
+        {
+            this.globals.Remove(name);
+        }
+        else
+        {
+            this.globals[name] = value;
+        }
+    }
+
+    private sealed record GlobalSet(string Name, Term? Previous);
+
     // Leaves no bindings behind when it fails. With the occurs check, a variable is never bound to a term that contains it.
     // Without "occursCheck", the engine setting decides, read on every call so that a change takes effect right away.
     public bool Unify(Term left, Term right, bool? occursCheck = null)
@@ -87,6 +121,7 @@ internal sealed class Bindings(PrologEngine engine)
         var mark = this.Mark;
         this.pending.Clear();
         this.pending.Push((left, right));
+        var pairs = default(TermPairs);
         while (this.pending.TryPop(out var pair))
         {
             var a = this.Resolve(pair.Left);
@@ -110,7 +145,8 @@ internal sealed class Bindings(PrologEngine engine)
                 (Atom atomA, Atom atomB) => atomA.Name == atomB.Name,
                 (Integer integerA, Integer integerB) => integerA.Value == integerB.Value,
                 (Float floatA, Float floatB) => floatA.Equals(floatB),
-                (Compound compoundA, Compound compoundB) => this.PushArguments(compoundA, compoundB),
+                (PrologString textA, PrologString textB) => textA.Text == textB.Text,
+                (Compound compoundA, Compound compoundB) => !pairs.Add(compoundA, compoundB) || this.PushArguments(compoundA, compoundB),
                 _ => false,
             };
             if (!matched)

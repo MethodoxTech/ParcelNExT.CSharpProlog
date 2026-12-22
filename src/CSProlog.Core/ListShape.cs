@@ -13,7 +13,8 @@ internal readonly record struct ListShape(List<Term> Items, Term Tail)
     {
         var items = new List<Term>();
         var current = context.Resolve(list);
-        while (current is Compound { IsListCell: true } cell)
+        var cycle = new CycleCheck();
+        while (current is Compound { IsListCell: true } cell && !cycle.IsBackAt(cell))
         {
             items.Add(cell.ArgumentSpan[0]);
             current = context.Resolve(cell.ArgumentSpan[1]);
@@ -21,12 +22,36 @@ internal readonly record struct ListShape(List<Term> Items, Term Tail)
         return new(items, current);
     }
 
+    // Tells when a list such as L = [a|L] comes round. It keeps one cell, and moves on to another each time it has seen twice as many,
+    // so it needs no memory. The tail is then a cell, which makes the list neither proper nor partial.
+    private struct CycleCheck
+    {
+        private Compound? kept;
+        private long seen;
+        private long limit;
+
+        public bool IsBackAt(Compound cell)
+        {
+            if (ReferenceEquals(cell, this.kept))
+            {
+                return true;
+            }
+            if (this.seen++ >= this.limit)
+            {
+                this.kept = cell;
+                this.limit = this.seen * 2;
+            }
+            return false;
+        }
+    }
+
     // Like Of, but counts the cells instead of collecting the elements.
     public static (int Count, Term Tail) Measure(PredicateContext context, Term list)
     {
         var count = 0;
         var current = context.Resolve(list);
-        while (current is Compound { IsListCell: true } cell)
+        var cycle = new CycleCheck();
+        while (current is Compound { IsListCell: true } cell && !cycle.IsBackAt(cell))
         {
             count++;
             current = context.Resolve(cell.ArgumentSpan[1]);

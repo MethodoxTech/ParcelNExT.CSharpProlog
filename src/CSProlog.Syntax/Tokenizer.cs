@@ -10,6 +10,7 @@ internal enum TokenKind
     Variable,
     Number,
     DoubleQuoted,
+    BackQuoted,
     Punctuation,
     End,
     EndOfText,
@@ -73,7 +74,7 @@ internal sealed class Tokenizer(string text)
             case '"':
                 return Make(TokenKind.DoubleQuoted, this.ReadQuoted('"'), quoted: true);
             case '`':
-                throw this.Error("back_quoted_text_not_supported", startLine, startColumn);
+                return Make(TokenKind.BackQuoted, this.ReadQuoted('`'), quoted: true);
             case '(' or ')' or '[' or ']' or '{' or '}' or ',' or '|':
                 this.position++;
                 return Make(TokenKind.Punctuation, c.ToString());
@@ -195,23 +196,36 @@ internal sealed class Tokenizer(string text)
         var (startLine, startColumn, start) = (this.line, this.Column, this.position);
         this.SkipDecimalDigits();
 
-        // A float needs a digit after the dot, so "X = 1." ends with the integer 1.
-        if (!(this.Peek() == '.' && this.Peek(1) is { } next && char.IsAsciiDigit(next)))
+        // Digits can be grouped, as in 1_000_000.
+        while (this.Peek() == '_' && this.Peek(1) is { } group && char.IsAsciiDigit(group))
         {
-            return new Integer(BigInteger.Parse(text.AsSpan(start, this.position - start), NumberStyles.None, CultureInfo.InvariantCulture));
+            this.position++;
+            this.SkipDecimalDigits();
         }
-        this.position++;
-        this.SkipDecimalDigits();
+
+        // A float needs a digit after the dot, so "X = 1." ends with the integer 1. It can also have only an exponent, as in 1e10.
+        var hasFraction = this.Peek() == '.' && this.Peek(1) is { } next && char.IsAsciiDigit(next);
+        if (hasFraction)
+        {
+            this.position++;
+            this.SkipDecimalDigits();
+        }
+        var hasExponent = false;
         if (this.Peek() is 'e' or 'E')
         {
             var sign = this.Peek(1) is '+' or '-' ? 1 : 0;
             if (this.Peek(1 + sign) is { } digit && char.IsAsciiDigit(digit))
             {
+                hasExponent = true;
                 this.position += 1 + sign;
                 this.SkipDecimalDigits();
             }
         }
-        var number = double.Parse(text.AsSpan(start, this.position - start), NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent, CultureInfo.InvariantCulture);
+        if (!hasFraction && !hasExponent)
+        {
+            return new Integer(BigInteger.Parse(text[start..this.position].Replace("_", "", StringComparison.Ordinal), NumberStyles.None, CultureInfo.InvariantCulture));
+        }
+        var number = double.Parse(text[start..this.position].Replace("_", "", StringComparison.Ordinal), NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent, CultureInfo.InvariantCulture);
         return double.IsFinite(number) ? new Float(number) : throw this.Error("illegal_number", startLine, startColumn);
 
         static int Radix(char marker) => marker switch
@@ -338,6 +352,10 @@ internal sealed class Tokenizer(string text)
             case 'b': return new('\b');
             case 'f': return new('\f');
             case 'v': return new('\v');
+            case 'e': return new('\u001b');
+            case 's': return new(' ');
+            case 'u': return this.ReadUnicodeEscape(4);
+            case 'U': return this.ReadUnicodeEscape(8);
             case '0' when this.Peek() is not { } next || !char.IsAsciiDigit(next): return new('\0');
             case '\\' or '\'' or '"' or '`': return new(c);
             case 'x':
@@ -350,6 +368,22 @@ internal sealed class Tokenizer(string text)
                 }
                 throw this.Error("undefined_escape_sequence");
         }
+    }
+
+    // Reads the digits of \uXXXX or \UXXXXXXXX, which have no closing backslash.
+    private Rune ReadUnicodeEscape(int length)
+    {
+        var value = 0;
+        for (var i = 0; i < length; i++)
+        {
+            if (this.Peek() is not { } c || !char.IsAsciiHexDigit(c))
+            {
+                throw this.Error("undefined_escape_sequence");
+            }
+            value = (value << 4) + DigitValue(c);
+            this.position++;
+        }
+        return Rune.IsValid(value) ? new Rune(value) : throw this.Error("illegal_character_code");
     }
 
     // Reads \xHH..\ or \NNN\, where the closing backslash is required.

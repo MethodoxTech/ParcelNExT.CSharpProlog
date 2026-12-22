@@ -57,9 +57,24 @@ internal static class TermWalker
     // "resolve" follows bindings at each node; "mapVar" gives the final term for an unbound variable.
     // A cyclic term, made by X = f(X), throws type_error(acyclic_term) instead of looping forever.
     public static Term Map(Term term, Func<Term, Term> resolve, Func<Var, Term> mapVar)
-        => Map(term, resolve, mapVar, new HashSet<Var>(ReferenceEqualityComparer.Instance));
+        => Map(term, resolve, mapVar, new Expanding(keepCycles: false));
 
-    private static Term Map(Term term, Func<Term, Term> resolve, Func<Var, Term> mapVar, HashSet<Var> expanding)
+    // Like Map, but a cyclic term ends in the variable that it goes back to, so the value of X after X = f(X) is f(X).
+    public static Term MapWithCycles(Term term, Func<Term, Term> resolve)
+        => Map(term, resolve, static variable => variable, new Expanding(keepCycles: true));
+
+    // The bound variables on the way from the top to the term being mapped. Meeting one again means that the term is cyclic.
+    private sealed class Expanding(bool keepCycles)
+    {
+        private readonly HashSet<Var> variables = new(ReferenceEqualityComparer.Instance);
+
+        // False when the variable is met again and is to be left as it is.
+        public bool Enter(Var variable) => this.variables.Add(variable) || (keepCycles ? false : throw PrologErrors.TypeError("acyclic_term", variable));
+
+        public void Leave(Var variable) => this.variables.Remove(variable);
+    }
+
+    private static Term Map(Term term, Func<Term, Term> resolve, Func<Var, Term> mapVar, Expanding expanding)
     {
         if (term is not Var variable)
         {
@@ -70,9 +85,9 @@ internal static class TermWalker
         {
             return mapVar(unbound);
         }
-        if (!expanding.Add(variable))
+        if (!expanding.Enter(variable))
         {
-            throw PrologErrors.TypeError("acyclic_term", variable);
+            return variable;
         }
         try
         {
@@ -80,12 +95,16 @@ internal static class TermWalker
         }
         finally
         {
-            expanding.Remove(variable);
+            expanding.Leave(variable);
         }
     }
 
-    private static Term MapResolved(Term term, Func<Term, Term> resolve, Func<Var, Term> mapVar, HashSet<Var> expanding)
+    private static Term MapResolved(Term term, Func<Term, Term> resolve, Func<Var, Term> mapVar, Expanding expanding)
     {
+        if (term is Compound && !DeepRecursion.HasRoom())
+        {
+            return DeepRecursion.Continue((term, resolve, mapVar, expanding), static state => MapResolved(state.term, state.resolve, state.mapVar, state.expanding));
+        }
         switch (term)
         {
             case Compound { IsListCell: true } cell:
@@ -113,7 +132,7 @@ internal static class TermWalker
         }
     }
 
-    private static Term MapList(Compound cell, Func<Term, Term> resolve, Func<Var, Term> mapVar, HashSet<Var> expanding)
+    private static Term MapList(Compound cell, Func<Term, Term> resolve, Func<Var, Term> mapVar, Expanding expanding)
     {
         var cells = new List<Compound>();
         var items = new List<Term>();
@@ -128,9 +147,9 @@ internal static class TermWalker
                 current = next.ArgumentSpan[1];
                 if (current is Var tailVariable && resolve(tailVariable) is not Var)
                 {
-                    if (!expanding.Add(tailVariable))
+                    if (!expanding.Enter(tailVariable))
                     {
-                        throw PrologErrors.TypeError("acyclic_term", tailVariable);
+                        break;
                     }
                     tailVariables.Add(tailVariable);
                     current = resolve(tailVariable);
@@ -152,7 +171,7 @@ internal static class TermWalker
         {
             foreach (var tailVariable in tailVariables)
             {
-                expanding.Remove(tailVariable);
+                expanding.Leave(tailVariable);
             }
         }
     }

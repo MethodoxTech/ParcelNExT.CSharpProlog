@@ -9,11 +9,20 @@ public class DoubleQuotesTest
     private static Term Value(PrologEngine engine, string query) => engine.Solve(query).Single()["X"];
 
     [Test]
-    public void Codes_ByDefault()
+    public void Strings_ByDefault()
     {
         var engine = new PrologEngine();
+        Value(engine, "X = \"abc\".").Is(new PrologString("abc"));
+        Value(engine, "current_prolog_flag(double_quotes, X).").Is(A("string"));
+    }
+
+    [Test]
+    public void Codes()
+    {
+        var engine = new PrologEngine();
+        engine.Solve("set_prolog_flag(double_quotes, codes).").Count().Is(1);
         Value(engine, "X = \"abc\".").Is(Term.CreateList(I('a'), I('b'), I('c')));
-        Value(engine, "current_prolog_flag(double_quotes, X).").Is(A("codes"));
+        Value(engine, "X = \"\".").Is(A("[]"));
     }
 
     [Test]
@@ -30,8 +39,8 @@ public class DoubleQuotesTest
         var engine = new PrologEngine();
         var other = new PrologEngine();
         engine.Solve("set_prolog_flag(double_quotes, chars).").Count().Is(1);
-        Value(other, "X = \"ab\".").Is(Term.CreateList(I('a'), I('b')));
-        Value(other, "current_prolog_flag(double_quotes, X).").Is(A("codes"));
+        Value(other, "X = \"ab\".").Is(new PrologString("ab"));
+        Value(other, "current_prolog_flag(double_quotes, X).").Is(A("string"));
     }
 
     [Test]
@@ -44,21 +53,16 @@ public class DoubleQuotesTest
     }
 
     [Test]
-    public void EmptyText_IsTheEmptyList()
-    {
-        Value(new PrologEngine(), "X = \"\".").Is(A("[]"));
-    }
-
-    [Test]
     public void Escapes_AndDoubledQuotes()
     {
-        Value(new PrologEngine(), "X = \"a\\n\"\"'\".").Is(Term.CreateList(I('a'), I('\n'), I('"'), I('\'')));
+        Value(new PrologEngine(), "X = \"a\\n\"\"'\".").Is(new PrologString("a\n\"'"));
+        Value(new PrologEngine(), "X = `a\\n``'`.").Is(Term.CreateList(I('a'), I('\n'), I('`'), I('\'')));
     }
 
     [Test]
     public void LettersOutsideTheBmp_AreOneCodeEach()
     {
-        Value(new PrologEngine(), "X = \"\U0001F600\".").Is(Term.CreateList(I(0x1F600)));
+        Value(new PrologEngine(), "X = `\U0001F600`.").Is(Term.CreateList(I(0x1F600)));
     }
 
     [Test]
@@ -70,7 +74,7 @@ public class DoubleQuotesTest
             :- set_prolog_flag(double_quotes, chars).
             after("ab").
             """);
-        Value(engine, "before(X).").Is(Term.CreateList(I('a'), I('b')));
+        Value(engine, "before(X).").Is(new PrologString("ab"));
         Value(engine, "after(X).").Is(Term.CreateList(A("a"), A("b")));
     }
 
@@ -90,8 +94,8 @@ public class DoubleQuotesTest
     [Test]
     public void OtherValues_AreDomainErrors()
     {
-        var exception = Assert.Throws<PrologException>(() => new PrologEngine().Solve("set_prolog_flag(double_quotes, string).").ToList())!;
+        var exception = Assert.Throws<PrologException>(() => new PrologEngine().Solve("set_prolog_flag(double_quotes, strings).").ToList())!;
         exception.ErrorTerm.IsInstanceOf<Compound>().Arguments[0]
-            .Is(new Compound("domain_error", A("flag_value"), new Compound("+", A("double_quotes"), A("string"))));
+            .Is(new Compound("domain_error", A("flag_value"), new Compound("+", A("double_quotes"), A("strings"))));
     }
 }

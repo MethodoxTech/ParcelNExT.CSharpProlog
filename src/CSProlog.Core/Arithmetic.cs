@@ -20,15 +20,19 @@ internal readonly struct Number
 
     public bool IsFloat { get; }
 
+    public bool IsFinite => !this.IsFloat || double.IsFinite(this.Float);
+
     public bool IsZero => this.IsFloat ? this.Float == 0.0 : this.Integer.IsZero;
 
     public static Number Of(BigInteger value) => new(value, 0.0, false);
 
-    // An infinite result is float_overflow and NaN is undefined, so that a float term is always finite.
+    // An infinite result is float_overflow and NaN is undefined. The values inf and nan come only from those constants, through OfConstant.
     public static Number Of(double value)
         => double.IsNaN(value) ? throw PrologErrors.EvaluationError("undefined")
         : double.IsInfinity(value) ? throw PrologErrors.EvaluationError("float_overflow")
         : new(default, value, true);
+
+    public static Number OfConstant(double value) => new(default, value, true);
 
     public static Number Of(Term number) => number switch
     {
@@ -38,6 +42,9 @@ internal readonly struct Number
     };
 
     public double ToDouble() => this.IsFloat ? this.Float : Of(DotNet10.ToDouble(this.Integer)).Float;
+
+    // For working with inf and nan, where a large integer may as well be infinite.
+    public double ToDoubleOrInfinite() => this.IsFloat ? this.Float : (double)this.Integer;
 
     public Term ToTerm() => this.IsFloat ? new Float(this.Float) : new Integer(this.Integer);
 
@@ -52,6 +59,10 @@ internal readonly struct Number
 
     private static int CompareExact(BigInteger integer, double value)
     {
+        if (!double.IsFinite(value))
+        {
+            return value > 0 ? -1 : 1;
+        }
         var floor = Math.Floor(value);
         var order = integer.CompareTo(new BigInteger(floor));
         return order != 0 ? order : floor == value ? 0 : -1;
@@ -85,31 +96,174 @@ internal static class Arithmetic
     public static Number Evaluate(PredicateContext context, Term expression)
     {
         var term = context.Resolve(expression);
+        if (term is Compound && !DeepRecursion.HasRoom())
+        {
+            return DeepRecursion.Continue((context, term), static state => Evaluate(state.context, state.term));
+        }
         return term switch
         {
             Integer integer => Number.Of(integer.Value),
             Float value => Number.Of(value),
             Var => throw PrologErrors.InstantiationError(),
-            Atom atom => EvaluateConstant(atom.Name) ?? throw PrologErrors.TypeError("evaluable", new PredicateIndicator(atom.Name, 0).ToTerm()),
+            Atom atom => EvaluateConstant(context, atom.Name) ?? EvaluateUserFunction(context, atom.Name) ?? throw PrologErrors.TypeError("evaluable", new PredicateIndicator(atom.Name, 0).ToTerm()),
+            // One character stands for its code, as in X is "a" and X is [97].
+            PrologString { Text: var text } when Text.Character(term) is { } character => Number.Of(new BigInteger(character.Value)),
+            PrologString => throw PrologErrors.TypeError("character", term),
+            Compound { IsListCell: true } cell when context.Resolve(cell.ArgumentSpan[1]) is Atom { Name: Atom.EmptyListName } => Evaluate(context, cell.ArgumentSpan[0]),
             Compound { ArgumentSpan.Length: 1 } compound
-                => EvaluateUnary(compound.Name, Evaluate(context, compound.ArgumentSpan[0]))
+                => EvaluateUnary(context, compound.Name, Evaluate(context, compound.ArgumentSpan[0]))
+                ?? EvaluateUserFunction(context, compound.Name, compound.ArgumentSpan[0])
                 ?? throw PrologErrors.TypeError("evaluable", PredicateIndicator.Of(compound).ToTerm()),
             Compound { ArgumentSpan.Length: 2 } compound
-                => EvaluateBinary(compound.Name, Evaluate(context, compound.ArgumentSpan[0]), Evaluate(context, compound.ArgumentSpan[1]))
+                => EvaluateBinary(compound.Name, Evaluate(context, compound.ArgumentSpan[0]), Evaluate(context, compound.ArgumentSpan[1]), context.Engine.Iso)
+                ?? EvaluateUserFunction(context, compound.Name, compound.ArgumentSpan)
                 ?? throw PrologErrors.TypeError("evaluable", PredicateIndicator.Of(compound).ToTerm()),
-            Compound compound => throw PrologErrors.TypeError("evaluable", PredicateIndicator.Of(compound).ToTerm()),
+            Compound { Name: "powm", ArgumentSpan.Length: 3 } compound => Number.Of(BigInteger.ModPow(
+                EvaluateInteger(context, compound.ArgumentSpan[0]), EvaluateInteger(context, compound.ArgumentSpan[1]), EvaluateInteger(context, compound.ArgumentSpan[2]))),
+            Compound compound => EvaluateUserFunction(context, compound.Name, compound.ArgumentSpan) ?? throw PrologErrors.TypeError("evaluable", PredicateIndicator.Of(compound).ToTerm()),
         };
     }
 
-    private static Number? EvaluateConstant(string name) => name switch
+    // A function that arithmetic_function/1 declared: a predicate that takes the values of the arguments and gives the result as its last argument.
+    // It runs as a query of its own, and only its first answer counts.
+    private static Number? EvaluateUserFunction(PredicateContext context, string name, params ReadOnlySpan<Term> arguments)
+    {
+        if (!context.GetState<EverydayState>().ArithmeticFunctions.Contains(new(name, arguments.Length)))
+        {
+            return null;
+        }
+        var result = new Var("Result");
+        var goal = new Term[arguments.Length + 1];
+        for (var i = 0; i < arguments.Length; i++)
+        {
+            goal[i] = Evaluate(context, arguments[i]).ToTerm();
+        }
+        goal[^1] = result;
+        foreach (var solution in context.Engine.Solve(new Compound(name, goal), context.CancellationToken))
+        {
+            return Evaluate(context, solution[result]);
+        }
+        throw PrologErrors.EvaluationError("undefined");
+    }
+
+    public static Number Add(Number x, Number y) => EvaluateBinary("+", x, y, iso: false)!.Value;
+
+    public static double RandomFloat(PredicateContext context)
+    {
+        // Between 0 and 1, and neither of them.
+        while (true)
+        {
+            if (context.GetState<EverydayState>().Random.NextDouble() is > 0.0 and var value)
+            {
+                return value;
+            }
+        }
+    }
+
+    public static BigInteger RandomBelow(PredicateContext context, BigInteger limit)
+    {
+        if (limit.Sign <= 0)
+        {
+            throw PrologErrors.TypeError("not_less_than_one", new Integer(limit));
+        }
+        var random = context.GetState<EverydayState>().Random;
+        if (limit <= long.MaxValue)
+        {
+            return random.NextInt64((long)limit);
+        }
+
+        // Numbers of as many bits as the limit, until one is below it.
+        var bits = (int)limit.GetBitLength();
+        var bytes = new byte[(bits / 8) + 1];
+        while (true)
+        {
+            random.NextBytes(bytes);
+            var value = new BigInteger(bytes, isUnsigned: true) & ((BigInteger.One << bits) - 1);
+            if (value < limit)
+            {
+                return value;
+            }
+        }
+    }
+
+    // The largest integer whose power is not further from zero than the value.
+    public static BigInteger IntegerRoot(BigInteger value, BigInteger degree)
+    {
+        if (degree.Sign <= 0)
+        {
+            throw PrologErrors.TypeError("not_less_than_one", new Integer(degree));
+        }
+        if (value.Sign < 0)
+        {
+            return degree.IsEven ? throw PrologErrors.EvaluationError("undefined") : -IntegerRoot(-value, degree);
+        }
+        if (degree >= value.GetBitLength())
+        {
+            return value.IsZero ? BigInteger.Zero : BigInteger.One;
+        }
+        var n = (int)degree;
+        var low = BigInteger.One;
+        var high = BigInteger.One << (int)((value.GetBitLength() / n) + 1);
+        while (high - low > 1)
+        {
+            var middle = (low + high) >> 1;
+            if (BigInteger.Pow(middle, n) <= value)
+            {
+                low = middle;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+        return low;
+    }
+
+    private static Number? EvaluateConstant(PredicateContext context, string name) => name switch
     {
         "pi" => Number.Of(Math.PI),
         "e" => Number.Of(Math.E),
+        "inf" or "infinite" => Number.OfConstant(double.PositiveInfinity),
+        "nan" => Number.OfConstant(double.NaN),
+        "epsilon" => Number.Of(Math.BitIncrement(1.0) - 1.0),
+        "max_integer" or "max_tagged_integer" => Number.Of(new BigInteger(long.MaxValue)),
+        "min_integer" or "min_tagged_integer" => Number.Of(new BigInteger(long.MinValue)),
+        "random" or "random_float" => Number.Of(RandomFloat(context)),
+        "cputime" => Number.Of(EverydayBuiltins.CpuTime().TotalSeconds),
+        "realtime" => Number.Of(new BigInteger(DateTimeOffset.UtcNow.ToUnixTimeSeconds())),
         _ => null,
     };
 
-    private static Number? EvaluateUnary(string name, Number x) => name switch
+    // An operation on inf or nan follows IEEE 754, where 1 + inf is inf. That is no overflow, which is an error.
+    private static Number? OnInfinite(string name, double x, double y = 0.0) => name switch
     {
+        "-" => Number.OfConstant(x - y),
+        "+" => Number.OfConstant(x + y),
+        "*" => Number.OfConstant(x * y),
+        "/" => Number.OfConstant(x / y),
+        "abs" => Number.OfConstant(Math.Abs(x)),
+        "float" => Number.OfConstant(x),
+        _ => null,
+    };
+
+    private static Number? EvaluateUnary(PredicateContext context, string name, Number x) => (x.IsFinite ? null : name == "-" ? OnInfinite("*", x.Float, -1.0) : OnInfinite(name, x.Float)) ?? name switch
+    {
+        "integer" => ToInteger(x, static value => Math.Round(value, MidpointRounding.AwayFromZero)),
+        "trunc" => ToInteger(x, Math.Truncate),
+        "succ" => Number.Of(RequireInteger(x) + 1),
+        "msb" => RequireInteger(x).Sign > 0 ? Number.Of(new BigInteger(x.Integer.GetBitLength() - 1)) : throw PrologErrors.TypeError("not_less_than_one", x.ToTerm()),
+        "popcount" => RequireInteger(x).Sign >= 0 ? Number.Of(new BigInteger(x.Integer.ToByteArray().Sum(static part => BitOperations.PopCount(part)))) : throw PrologErrors.TypeError("not_less_than_zero", x.ToTerm()),
+        "random" => Number.Of(RandomBelow(context, RequireInteger(x))),
+        "random_float" => Number.Of(RandomFloat(context)),
+        "sinh" => Number.Of(Math.Sinh(x.ToDouble())),
+        "cosh" => Number.Of(Math.Cosh(x.ToDouble())),
+        "tanh" => Number.Of(Math.Tanh(x.ToDouble())),
+        "asinh" => Number.Of(Math.Asinh(x.ToDouble())),
+        "acosh" => Number.Of(Math.Acosh(x.ToDouble())),
+        "atanh" => Number.Of(Math.Atanh(x.ToDouble())),
+        "cot" => x.IsZero ? throw PrologErrors.EvaluationError("undefined") : Number.Of(1.0 / Math.Tan(x.ToDouble())),
+        "acot" => Number.Of(Math.Atan(1.0 / x.ToDouble())),
+        "log2" => x.ToDouble() <= 0.0 ? throw PrologErrors.EvaluationError("undefined") : Number.Of(Math.Log2(x.ToDouble())),
         "-" => x.IsFloat ? Number.Of(-x.Float) : Number.Of(-x.Integer),
         "+" => x,
         "abs" => x.IsFloat ? Number.Of(Math.Abs(x.Float)) : Number.Of(BigInteger.Abs(x.Integer)),
@@ -136,13 +290,30 @@ internal static class Arithmetic
         _ => null,
     };
 
-    private static Number? EvaluateBinary(string name, Number x, Number y) => name switch
+    // Adding, subtracting and multiplying integers is most of the arithmetic of most programs. The method for everything else is large,
+    // and .NET clears its many temporary values on every call.
+    private static Number? EvaluateBinary(string name, Number x, Number y, bool iso)
     {
-        "+" => x.IsFloat || y.IsFloat ? Number.Of(x.ToDouble() + y.ToDouble()) : Number.Of(x.Integer + y.Integer),
-        "-" => x.IsFloat || y.IsFloat ? Number.Of(x.ToDouble() - y.ToDouble()) : Number.Of(x.Integer - y.Integer),
-        "*" => x.IsFloat || y.IsFloat ? Number.Of(x.ToDouble() * y.ToDouble()) : Number.Of(x.Integer * y.Integer),
+        if (!x.IsFloat && !y.IsFloat && name.Length == 1)
+        {
+            switch (name[0])
+            {
+                case '+': return Number.Of(x.Integer + y.Integer);
+                case '-': return Number.Of(x.Integer - y.Integer);
+                case '*': return Number.Of(x.Integer * y.Integer);
+            }
+        }
+        return EvaluateOther(name, x, y, iso);
+    }
 
-        // As in ISO Prolog, "/" gives a float even for two integers, such as 4 / 2 = 2.0.
+    private static Number? EvaluateOther(string name, Number x, Number y, bool iso) => (x.IsFinite && y.IsFinite ? null : OnInfinite(name, x.ToDoubleOrInfinite(), y.ToDoubleOrInfinite())) ?? name switch
+    {
+        "+" => Number.Of(x.ToDouble() + y.ToDouble()),
+        "-" => Number.Of(x.ToDouble() - y.ToDouble()),
+        "*" => Number.Of(x.ToDouble() * y.ToDouble()),
+
+        // Two integers give an integer when the division is exact, such as 4 / 2 = 2, and otherwise a float. ISO Prolog always gives a float.
+        "/" when !iso && !x.IsFloat && !y.IsFloat && !y.IsZero && BigInteger.DivRem(x.Integer, y.Integer, out var rest) is var exact && rest.IsZero => Number.Of(exact),
         "/" => Divide(x, NonZero(y)),
         "//" => Number.Of(BigInteger.Divide(RequireInteger(x), NonZeroInteger(y))),
         "rem" => Number.Of(BigInteger.Remainder(RequireInteger(x), NonZeroInteger(y))),
@@ -150,8 +321,16 @@ internal static class Arithmetic
         "mod" => Number.Of(Modulo(RequireInteger(x), NonZeroInteger(y))),
         "min" => Number.Compare(x, y) <= 0 ? x : y,
         "max" => Number.Compare(x, y) >= 0 ? x : y,
-        "^" => x.IsFloat || y.IsFloat ? FloatPower(x, y) : Number.Of(Power(x.Integer, y.Integer)),
-        "**" => FloatPower(x, y),
+
+        // Integers give an integer, or a float for a negative power, such as 2 ** -1 = 0.5. In ISO Prolog "**" always gives a float, and 2 ^ -1 is an error.
+        "^" => x.IsFloat || y.IsFloat || (!iso && IsFraction(x, y)) ? FloatPower(x, y) : Number.Of(Power(x.Integer, y.Integer)),
+        "**" => iso || x.IsFloat || y.IsFloat || IsFraction(x, y) ? FloatPower(x, y) : Number.Of(Power(x.Integer, y.Integer)),
+        "gcd" => Number.Of(BigInteger.GreatestCommonDivisor(RequireInteger(x), RequireInteger(y))),
+        "lcm" => RequireInteger(x).IsZero || RequireInteger(y).IsZero ? Number.Of(BigInteger.Zero) : Number.Of(BigInteger.Abs(x.Integer * y.Integer) / BigInteger.GreatestCommonDivisor(x.Integer, y.Integer)),
+        "plus" => EvaluateBinary("+", x, y, iso),
+        "copysign" => Number.Of(Math.CopySign(x.ToDouble(), y.ToDouble())),
+        "log" => x.ToDouble() <= 0.0 || y.ToDouble() <= 0.0 ? throw PrologErrors.EvaluationError("undefined") : Number.Of(Math.Log(y.ToDouble()) / Math.Log(x.ToDouble())),
+        "getbit" => Number.Of((RequireInteger(x) >> ShiftCount(RequireInteger(y))) & 1),
         "atan2" or "atan" => x.IsZero && y.IsZero ? throw PrologErrors.EvaluationError("undefined") : Number.Of(Math.Atan2(x.ToDouble(), y.ToDouble())),
         "/\\" => Number.Of(RequireInteger(x) & RequireInteger(y)),
         "\\/" => Number.Of(RequireInteger(x) | RequireInteger(y)),
@@ -191,13 +370,16 @@ internal static class Arithmetic
             ? throw PrologErrors.EvaluationError("zero_divisor")
             : Number.Of(Math.Pow(x.ToDouble(), y.ToDouble()));
 
-    private static BigInteger FloorDivide(BigInteger x, BigInteger y)
+    // An integer to a negative power, unless it is 1 or -1, whose powers are integers.
+    private static bool IsFraction(Number x, Number y) => y.Integer.Sign < 0 && BigInteger.Abs(x.Integer) > 1;
+
+    public static BigInteger FloorDivide(BigInteger x, BigInteger y)
     {
         var quotient = BigInteger.DivRem(x, y, out var remainder);
         return !remainder.IsZero && (remainder.Sign != y.Sign) ? quotient - 1 : quotient;
     }
 
-    private static BigInteger Modulo(BigInteger x, BigInteger y) => x - (FloorDivide(x, y) * y);
+    public static BigInteger Modulo(BigInteger x, BigInteger y) => x - (FloorDivide(x, y) * y);
 
     private static BigInteger Power(BigInteger x, BigInteger y)
     {
