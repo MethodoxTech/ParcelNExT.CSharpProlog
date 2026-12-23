@@ -86,6 +86,14 @@ public class OutlineTest
     }
 
     [Test]
+    public void AnOutline_ReadsAQuery_WithTheOperatorsOfTheProgram()
+    {
+        const string Query = "X likes mary";
+        PrologSyntax.Outline(":- op(700, xfx, likes).\njohn likes mary.").ReadTerm(Query).IsInstanceOf<Compound>().Name.Is("likes");
+        Assert.Throws<PrologSyntaxException>(() => PrologSyntax.Outline("a.").ReadTerm(Query));
+    }
+
+    [Test]
     public void Variables_AreFoundWithoutReadingTheTerm()
     {
         const string Text = "X likes f(_Y, 'No', \"No\", 0'N) , X unknown _ % No";

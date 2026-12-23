@@ -5,8 +5,10 @@ namespace CSProlog;
 /// </summary>
 public sealed class PrologOutline
 {
-    internal PrologOutline(IReadOnlyList<PrologDefinition> definitions, IReadOnlyList<PrologComment> comments, IReadOnlyList<PrologMissingLibrary> missing)
-        => (this.Definitions, this.Comments, this.Missing) = (definitions, comments, missing);
+    private readonly PrologEngine engine;
+
+    internal PrologOutline(PrologEngine engine, IReadOnlyList<PrologDefinition> definitions, IReadOnlyList<PrologComment> comments, IReadOnlyList<PrologMissingLibrary> missing)
+        => (this.engine, this.Definitions, this.Comments, this.Missing) = (engine, definitions, comments, missing);
 
     /// <summary>
     /// Gets the predicates that the program has clauses for or declares with <c>dynamic/1</c>, in the order of their first clauses.
@@ -22,6 +24,19 @@ public sealed class PrologOutline
     /// Gets the libraries that the program asks for and that are not there.
     /// </summary>
     public IReadOnlyList<PrologMissingLibrary> Missing { get; }
+
+    /// <summary>
+    /// Reads one term, such as a query to the program, with the operators that the program defines. The final period can be left out.
+    /// </summary>
+    /// <param name="text">The text of the term.</param>
+    /// <exception cref="PrologSyntaxException">The text cannot be read.</exception>
+    public Term ReadTerm(string text)
+    {
+        lock (this.engine)
+        {
+            return this.engine.ReadTerm(text);
+        }
+    }
 }
 
 /// <summary>

@@ -24,7 +24,7 @@ internal sealed class OutlineReader
                 this.Define(head, isGrammar, reader.ClauseLine);
             }
         }
-        return new([.. this.definitions.Select(static definition => new PrologDefinition(definition.Key.Name, definition.Value.Arguments, definition.Value.Line))], comments, this.missing);
+        return new(this.engine, [.. this.definitions.Select(static definition => new PrologDefinition(definition.Key.Name, definition.Value.Arguments, definition.Value.Line))], comments, this.missing);
     }
 
     private void Direct(Term directive, int line)
