@@ -8,12 +8,15 @@ internal sealed record ReadResult(Term Term, IReadOnlyList<(string Name, Var Var
 /// <summary>
 /// Reads terms from Prolog text, using the operator table and the double_quotes flag of the engine. Variables with the same name in one term are the same variable.
 /// </summary>
-internal sealed class PrologReader(string text, SyntaxState state)
+internal sealed class PrologReader(string text, SyntaxState state, List<PrologComment>? comments = null)
 {
-    private readonly Tokenizer tokenizer = new(text);
+    private readonly Tokenizer tokenizer = new(text, comments);
     private readonly Dictionary<string, Var> variables = [];
     private readonly List<(string Name, Var Variable)> variableList = [];
     private Token? peeked;
+
+    // The line where the last clause that was read begins.
+    public int ClauseLine { get; private set; }
 
     // Reads the next clause, which must end with a period. Gives null at the end of the text.
     // Consulting does not need the names of the variables, so only ReadQuery gives them.
@@ -23,6 +26,7 @@ internal sealed class PrologReader(string text, SyntaxState state)
         {
             return null;
         }
+        this.ClauseLine = this.Peek().Line;
         var term = this.ReadTerm();
         this.Expect(TokenKind.End, "end_of_clause_expected");
         return term;

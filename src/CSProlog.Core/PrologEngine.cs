@@ -34,6 +34,15 @@ public sealed class PrologEngine
     /// </summary>
     public Func<TraceEvent, ValueTask<TraceAction>>? Tracer { get; set; }
 
+    /// <summary>
+    /// Gets a number that grows whenever a program changes something that outlives its queries: a clause, an operator, a flag, a global variable, or the like.
+    /// A host that keeps an engine for later can tell by it whether the engine is still as it was when the program was loaded.
+    /// </summary>
+    public long Revision { get; private set; }
+
+    // For whatever changes something that Revision tells of.
+    internal void Touch() => this.Revision++;
+
     // The global variables that nb_setval/2 set.
     internal Dictionary<string, (Term Value, bool IsGround)> Globals { get; } = [];
 
@@ -106,6 +115,7 @@ public sealed class PrologEngine
         }
         var newClause = new Clause(head, body, commit);
         predicate.Clauses.Add(newClause, atEnd);
+        this.Touch();
     }
 
     // Splits a clause into its head and body, and checks that the head is callable. Head => Body is a rule, and Head, Guard => Body one with a guard.
@@ -148,7 +158,20 @@ public sealed class PrologEngine
         return resolved;
     }
 
-    internal bool RemovePredicate(PredicateIndicator indicator) => this.predicates.Remove(indicator);
+    internal bool RemovePredicate(PredicateIndicator indicator)
+    {
+        this.Touch();
+        return this.predicates.Remove(indicator);
+    }
+
+    // Every clause that goes, goes through here or with its predicate.
+    internal void RemoveClause(UserPredicate predicate, Clause clause)
+    {
+        if (predicate.Clauses.Remove(clause))
+        {
+            this.Touch();
+        }
+    }
 
     internal List<KeyValuePair<PredicateIndicator, PredicateEntry>> GetPredicates() => [.. this.predicates];
 
@@ -174,6 +197,7 @@ public sealed class PrologEngine
 
     internal void DeclareDynamic(PredicateIndicator indicator)
     {
+        this.Touch();
         if (!this.predicates.TryGetValue(indicator, out var entry) || entry.IsLibrary)
         {
             this.predicates[indicator] = new UserPredicate { IsDynamic = true };
@@ -289,10 +313,15 @@ public sealed class PrologEngine
         {
             throw new InvalidOperationException($"The predicate {name}/{arity} is already defined.");
         }
+        this.Touch();
     }
 
     // For the libraries that share the names of their predicates: the one that was asked for last has them.
-    internal void Redefine(string name, int arity, PredicateEntry entry) => this.predicates[new(name, arity)] = entry;
+    internal void Redefine(string name, int arity, PredicateEntry entry)
+    {
+        this.Touch();
+        this.predicates[new(name, arity)] = entry;
+    }
 
     private static bool IsCallableBody(Term body)
     {

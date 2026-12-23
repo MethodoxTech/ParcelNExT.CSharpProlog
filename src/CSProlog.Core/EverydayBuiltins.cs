@@ -73,6 +73,7 @@ internal static class EverydayBuiltins
         {
             if (context.Resolve(arguments[0]) is Compound { Name: "seed", ArgumentSpan.Length: 1 } seed)
             {
+                context.Engine.Touch();
                 context.GetState<EverydayState>().Random = context.Resolve(seed.ArgumentSpan[0]) is Atom { Name: "random" }
                     ? new Random()
                     : new Random((int)(Arithmetic.EvaluateInteger(context, seed.ArgumentSpan[0]) & int.MaxValue));
@@ -121,6 +122,7 @@ internal static class EverydayBuiltins
                 return false;
             }
             flags[key] = Arithmetic.Evaluate(context, arguments[2]).ToTerm();
+            context.Engine.Touch();
             return true;
         });
         Deterministic("gensym", 2, static (context, arguments) =>
@@ -128,16 +130,19 @@ internal static class EverydayBuiltins
             var symbols = context.GetState<EverydayState>().Symbols;
             var stem = RequireKey(context, arguments[0]);
             var number = symbols[stem] = symbols.GetValueOrDefault(stem) + 1;
+            context.Engine.Touch();
             return context.Unify(arguments[1], new Atom(stem + number.ToString(CultureInfo.InvariantCulture)));
         });
         Deterministic("reset_gensym", 1, static (context, arguments) =>
         {
             context.GetState<EverydayState>().Symbols.Remove(RequireKey(context, arguments[0]));
+            context.Engine.Touch();
             return true;
         });
         Deterministic("reset_gensym", 0, static (context, _) =>
         {
             context.GetState<EverydayState>().Symbols.Clear();
+            context.Engine.Touch();
             return true;
         });
         Deterministic("$counter", 1, static (context, arguments) =>
@@ -270,6 +275,7 @@ internal static class EverydayBuiltins
         {
             throw PrologErrors.TypeError("predicate_indicator", context.ResolveDeep(arguments[0]));
         }
+        context.Engine.Touch();
         context.GetState<EverydayState>().ArithmeticFunctions.Add(new(name.Name, (int)arity.Value));
         return true;
     }

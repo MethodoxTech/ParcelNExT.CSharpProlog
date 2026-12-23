@@ -68,7 +68,23 @@ The usual operators of ISO Prolog are defined from the start. `op/3` defines mor
 john likes mary.
 ```
 
-## Writing terms
+## Reading a program without running it
+
+`PrologSyntax.Outline` says what a program defines, what its comments say, and which libraries it asks for that are not there. Of the directives, only those are carried out that say how the rest is to be read, such as `op/3`.
+
+```csharp
+var outline = PrologSyntax.Outline(text);
+foreach (var definition in outline.Definitions)
+{
+    Console.WriteLine($"{definition.Name}/{definition.Arguments.Count} in line {definition.Line}");
+}
+```
+
+`PrologSyntax.FindVariables` finds where the variables of a piece of text are written, which needs no operators.
+
+## Reading and writing terms
+
+`ReadTerm` reads one term with the operators of the engine, such as `engine.ReadTerm("john likes mary")`.
 
 `FormatTerm` writes a term as Prolog text, with the operators of the engine. The text can be read back to the same term. A float is written with the shortest digits that read back to the same value, and always with a fraction, such as `2.0`, `0.1`, and `1.0e20`.
 

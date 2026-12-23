@@ -112,6 +112,47 @@ public static class PrologSyntax
     private static PrologException DirectiveFailed(Term goal) => new(new Compound("directive_failed", goal));
 
     /// <summary>
+    /// Reads a program without running any of it: which predicates it defines, what its comments say, and which libraries it asks for that are not there.
+    /// </summary>
+    /// <remarks>
+    /// Of the directives, only those are carried out that say how the rest is to be read: operators, flags, and libraries that bring operators. Both parts of a conditional compilation are read, since which one counts is only known by running its condition.
+    /// </remarks>
+    /// <param name="text">The Prolog text.</param>
+    /// <exception cref="PrologSyntaxException">The text cannot be read.</exception>
+    public static PrologOutline Outline(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return new OutlineReader().Read(text);
+    }
+
+    /// <summary>
+    /// Finds every place where a variable is written, in order, and not what only looks like one in a comment or in quotes. It needs no operators, so it finds them in text that cannot be read as a term without the program that defines its operators.
+    /// </summary>
+    /// <param name="text">The Prolog text.</param>
+    /// <exception cref="PrologSyntaxException">A part of the text is no Prolog at all, such as a quote that never ends.</exception>
+    public static IReadOnlyList<PrologVariable> FindVariables(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var tokenizer = new Tokenizer(text);
+        var variables = new List<PrologVariable>();
+        while (tokenizer.Next() is { Kind: not TokenKind.EndOfText } token)
+        {
+            if (token.Kind == TokenKind.Variable)
+            {
+                variables.Add(new(token.Text, tokenizer.TokenStart));
+            }
+        }
+        return variables;
+    }
+
+    /// <summary>
+    /// Reads one term, using the operators of the engine. The final period can be left out.
+    /// </summary>
+    /// <param name="engine">The engine.</param>
+    /// <param name="text">The text of the term, such as <c>f(X, "abc")</c>.</param>
+    public static Term ReadTerm(this PrologEngine engine, string text) => ReadQuery(engine, text).Read.Term;
+
+    /// <summary>
     /// Runs a query written as Prolog text, such as <c>mortal(Who).</c>, and returns its solutions one by one.
     /// </summary>
     /// <param name="engine">The engine.</param>
