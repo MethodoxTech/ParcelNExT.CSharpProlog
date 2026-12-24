@@ -224,6 +224,7 @@ internal static class SyntaxBuiltins
 
         var nameList = names is Atom { Name: not Atom.EmptyListName } single ? [single] : ListShape.RequireProper(context, names);
         var operators = context.GetState<SyntaxState>().Operators;
+        context.Engine.Touch();
         foreach (var item in nameList)
         {
             var name = context.Resolve(item) switch

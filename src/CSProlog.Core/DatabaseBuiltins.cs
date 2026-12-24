@@ -50,7 +50,7 @@ internal static class DatabaseBuiltins
             var matched = context.Unify(head, clauseHead) && context.Unify(body, clauseBody);
             if (matched)
             {
-                predicate.Clauses.Remove(clause);
+                context.Engine.RemoveClause(predicate, clause);
             }
             yield return isLast ? context.Last(matched) : matched;
         }
@@ -82,7 +82,7 @@ internal static class DatabaseBuiltins
         {
             if (context.IsUnifiable(head, clause.Rename(context.Bindings).Head))
             {
-                predicate.Clauses.Remove(clause);
+                context.Engine.RemoveClause(predicate, clause);
             }
         }
         return true;

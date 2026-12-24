@@ -59,6 +59,7 @@ internal sealed class PredicateContext(PrologEngine engine, Bindings bindings, C
     {
         var copy = bindings.CopyResolved(value);
         engine.Globals[name] = (copy, !TermWalker.ContainsVariable(copy));
+        engine.Touch();
         if (bindings.GetGlobal(name) is not null)
         {
             bindings.SetGlobal(name, null);

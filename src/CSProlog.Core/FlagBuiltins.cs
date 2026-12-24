@@ -83,6 +83,7 @@ internal static class FlagBuiltins
             throw PrologErrors.PermissionError("modify", "flag", atom);
         }
         var resolved = context.ResolveDeep(value);
+        context.Engine.Touch();
         return entry.SetValue(resolved) ? true : throw PrologErrors.DomainError("flag_value", new Compound("+", atom, resolved));
     }
 }

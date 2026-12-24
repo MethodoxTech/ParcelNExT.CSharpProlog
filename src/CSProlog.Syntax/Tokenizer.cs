@@ -28,7 +28,9 @@ internal readonly record struct Token(TokenKind Kind, string Text, Term? Number,
 /// <summary>
 /// Splits Prolog text into tokens.
 /// </summary>
-internal sealed class Tokenizer(string text)
+/// <param name="text">The Prolog text.</param>
+/// <param name="comments">Takes the comments between the tokens, for who wants them.</param>
+internal sealed class Tokenizer(string text, List<PrologComment>? comments = null)
 {
     public const string SymbolChars = @"+-*/\^<>=~:.?@#&$";
 
@@ -127,14 +129,16 @@ internal sealed class Tokenizer(string text)
             }
             else if (c == '%')
             {
+                var start = this.position;
                 while (this.position < text.Length && text[this.position] != '\n')
                 {
                     this.Advance();
                 }
+                comments?.Add(new(text[start..this.position].TrimEnd('\r'), this.line));
             }
             else if (c == '/' && this.Peek(1) == '*')
             {
-                var (startLine, startColumn) = (this.line, this.Column);
+                var (startLine, startColumn, start) = (this.line, this.Column, this.position);
                 this.position += 2;
                 while (!(this.Peek() == '*' && this.Peek(1) == '/'))
                 {
@@ -145,6 +149,7 @@ internal sealed class Tokenizer(string text)
                     this.Advance();
                 }
                 this.position += 2;
+                comments?.Add(new(text[start..this.position], startLine));
             }
             else
             {
