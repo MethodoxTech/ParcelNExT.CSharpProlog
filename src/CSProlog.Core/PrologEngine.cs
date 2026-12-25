@@ -40,6 +40,11 @@ public sealed class PrologEngine
     /// </summary>
     public long Revision { get; private set; }
 
+    /// <summary>
+    /// Gets how many answers of tabled predicates the engine keeps, so that a host that keeps an engine for later can tell when it has grown large. <c>abolish_all_tables/0</c> forgets them.
+    /// </summary>
+    public long TabledAnswers => this.Tables.Answers;
+
     // For whatever changes something that Revision tells of.
     internal void Touch() => this.Revision++;
 

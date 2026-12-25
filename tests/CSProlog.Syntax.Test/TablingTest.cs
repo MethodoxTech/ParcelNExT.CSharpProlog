@@ -210,6 +210,10 @@ public class TablingTest
         Answers(engine, "path(a, Y)").Is("Y=b ; Y=a");
         Answers(engine, "abolish_all_tables, path(a, Y)").Is("Y=b ; Y=a");
 
+        engine.TabledAnswers.Is(2);
+        engine.Solve("abolish_all_tables").Any().Is(true);
+        engine.TabledAnswers.Is(0);
+
         // An answer that is being read is not changed by a clause that comes meanwhile.
         engine.Solve("path(a, Y), assertz(edge(a, x))").Count().Is(2);
         Answers(engine, "path(a, Y)").Contains("Y=x").Is(true);

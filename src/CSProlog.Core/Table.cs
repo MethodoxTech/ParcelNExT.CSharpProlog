@@ -298,6 +298,9 @@ internal sealed class TableSpace
     // How many changes there were to the clauses of any predicate, or to which predicates there are.
     public long Edits { get; private set; }
 
+    // How many answers all of these have.
+    public long Answers { get; private set; }
+
     public void Edit(ClauseList clauses) => clauses.EditedAt = ++this.Edits;
 
     // The finished table of a call, unless a clause that it depends on has changed since.
@@ -314,6 +317,7 @@ internal sealed class TableSpace
                 return table;
             }
             this.finished.Remove(variant);
+            this.Answers -= table.Answers.Count;
             return null;
         }
     }
@@ -325,6 +329,7 @@ internal sealed class TableSpace
         {
             if (table.StartedAt >= this.clearedAt && table.Basis!.HoldsAt(this.Edits))
             {
+                this.Answers += table.Answers.Count - (this.finished.GetValueOrDefault(table.Variant)?.Answers.Count ?? 0);
                 this.finished[table.Variant] = table;
             }
         }
@@ -337,6 +342,7 @@ internal sealed class TableSpace
         {
             this.clearedAt = ++this.Edits;
             this.finished.Clear();
+            this.Answers = 0;
         }
     }
 
