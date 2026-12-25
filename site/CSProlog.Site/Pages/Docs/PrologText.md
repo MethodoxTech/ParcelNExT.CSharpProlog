@@ -80,7 +80,7 @@ foreach (var definition in outline.Definitions)
 }
 ```
 
-`ReadTerm` of the outline reads a query with the operators that the program defines. `PrologSyntax.FindVariables` finds where the variables of a piece of text are written, which needs no operators.
+`ReadTerm` of the outline reads a query with the operators that the program defines, and `FindUndefined` gives the predicates that such a query calls and that are nowhere, such as a misspelled one. `PrologSyntax.FindVariables` finds where the variables of a piece of text are written, which needs no operators.
 
 ## Reading and writing terms
 

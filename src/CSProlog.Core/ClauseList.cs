@@ -34,6 +34,9 @@ internal sealed class ClauseList
         }
     }
 
+    // When a clause last came or went, on the clock of TableSpace.Edits.
+    public long EditedAt { get; set; }
+
     public int Count => this.clauses.Count - this.removed;
 
     public bool IsEmpty => this.Count == 0;

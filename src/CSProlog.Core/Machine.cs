@@ -4,7 +4,7 @@ namespace CSProlog;
 /// Runs one query. It keeps goals and choice points in its own data, not on the C# call stack,
 /// so it can stop after each step and go on later.
 /// </summary>
-internal sealed class Machine : IDisposable
+internal sealed partial class Machine : IDisposable
 {
     public const int MaxCallArity = 8;
 
@@ -77,8 +77,16 @@ internal sealed class Machine : IDisposable
     }
 
     // What the attributes of the unbound variables in the answer ask for, such as dif(X, a), in terms of the query.
+    // An answer that is neither true nor false says so with the goal that is the same, undefined.
     public List<Term> ResolveResidue(IEnumerable<Var> variables)
-        => this.bindings.HasAttributes ? [.. AttributeBuiltins.Residue(this.context, variables.Select(variable => (Term)this.ownVariables[variable]), isAnswer: true).Select(this.ToAnswer)] : [];
+    {
+        List<Term> residue = this.bindings.HasAttributes ? [.. AttributeBuiltins.Residue(this.context, variables.Select(variable => (Term)this.ownVariables[variable]), isAnswer: true).Select(this.ToAnswer)] : [];
+        if (this.bindings.Uncertainty > 0)
+        {
+            residue.Add(new Atom("undefined"));
+        }
+        return residue;
+    }
 
     private Term ToAnswer(Term term) => TermWalker.MapWithCycles(term, Bindings.Resolve, variable => this.givenVariables.GetValueOrDefault(variable, variable));
 
@@ -197,6 +205,9 @@ internal sealed class Machine : IDisposable
             CleanupExitGoal exit => this.StepCleanupExit(exit),
             FindallCollectGoal collect => this.StepFindallCollect(collect),
             TraceExitGoal exit => this.StepTraceExit(exit),
+            NegationExitGoal exit => this.StepNegationExit(exit),
+            TableAnswerGoal answer => this.StepTableAnswer(answer),
+            TableMergeGoal merge => this.StepTableMerge(merge),
         };
     }
 
@@ -396,18 +407,42 @@ internal sealed class Machine : IDisposable
         this.goals = this.NewCallGoal(condition, this.choicePoints.Count, new CutGoal(height, this.NewCallGoal(then, cutBarrier, this.goals)));
     }
 
-    // Runs as (Goal -> fail ; true).
+    // Runs as (Goal -> fail ; true), but an answer that is neither true nor false does not decide it.
     private void StepNegation(Term goal)
     {
         var height = this.choicePoints.Count;
-        this.choicePoints.Push(new AlternativeChoicePoint(this.bindings.Mark, this.goals));
-        this.goals = this.NewCallGoal(goal, this.choicePoints.Count, new CutGoal(height, this.NewCallGoal(failAtom, height, this.goals)));
+        var choicePoint = new NegationChoicePoint(this.bindings.Mark, this.goals, this.bindings.Uncertainty);
+        this.choicePoints.Push(choicePoint);
+        this.goals = this.NewCallGoal(goal, this.choicePoints.Count, new NegationExitGoal(choicePoint, height, this.goals));
+    }
+
+    private bool StepNegationExit(NegationExitGoal exit)
+    {
+        if (this.bindings.Uncertainty > exit.ChoicePoint.Uncertainty)
+        {
+            exit.ChoicePoint.IsUncertain = true;
+            return false;
+        }
+        this.goals = this.NewCallGoal(failAtom, exit.Height, this.goals);
+        this.CutTo(exit.Height);
+        return true;
+    }
+
+    private bool ResumeNegation(NegationChoicePoint choicePoint)
+    {
+        this.choicePoints.Pop();
+        if (choicePoint.IsUncertain)
+        {
+            this.bindings.MarkUncertain();
+        }
+        this.goals = choicePoint.Continuation;
+        return true;
     }
 
     private void StepFindall(Term template, Term goal, Term bag)
     {
         ListShape.RequireListOrPartialList(this.context, bag);
-        var choicePoint = new FindallChoicePoint(this.bindings.Mark, this.goals, template, bag);
+        var choicePoint = new FindallChoicePoint(this.bindings.Mark, this.goals, template, bag, this.bindings.Uncertainty);
         this.choicePoints.Push(choicePoint);
         this.goals = this.NewCallGoal(goal, this.choicePoints.Count, new FindallCollectGoal(choicePoint, this.goals));
     }
@@ -415,6 +450,7 @@ internal sealed class Machine : IDisposable
     private bool StepFindallCollect(FindallCollectGoal collect)
     {
         collect.ChoicePoint.Results.Add(this.bindings.CopyResolved(collect.ChoicePoint.Template, attributes: true));
+        collect.ChoicePoint.IsUncertain |= this.bindings.Uncertainty > collect.ChoicePoint.Uncertainty;
         return false;
     }
 
@@ -517,11 +553,18 @@ internal sealed class Machine : IDisposable
         {
             DeterministicBuiltin builtin => this.CallDeterministic(builtin, arguments),
             NondeterministicBuiltin builtin => this.CallIterator(builtin, arguments, box),
-            UserPredicate predicate => this.CallClauses(predicate.Clauses, goal, depth, box),
+            UserPredicate { Table: not null } predicate => this.CallTabled(predicate, goal, depth, box),
+            UserPredicate predicate => this.CallUserClauses(predicate.Clauses, goal, depth, box),
             LibraryPredicate predicate => this.CallClauses(predicate.Clauses, goal is Compound call && call.Name != predicate.Name ? call.Rename(predicate.Name) : goal, depth, box),
             ExpandingBuiltin builtin => this.CallExpanding(builtin, arguments),
             ControlConstruct => throw new InvalidOperationException($"The control construct {indicator.Name}/{indicator.Arity} must be handled by the machine."),
         };
+    }
+
+    private bool CallUserClauses(ClauseList clauses, Term goal, int depth, TraceBox? box)
+    {
+        this.currentTable?.Uses.Add(clauses);
+        return this.CallClauses(clauses, goal, depth, box);
     }
 
     private bool CallDeterministic(DeterministicBuiltin builtin, IReadOnlyList<Term> arguments)
@@ -696,10 +739,14 @@ internal sealed class Machine : IDisposable
             {
                 ClauseChoicePoint { Box: { } box } clauses => this.Redo(box, () => this.ResumeClauses(clauses)),
                 IteratorChoicePoint { Box: { } box } iterator => this.Redo(box, () => this.ResumeIterator(iterator)),
+                AnswerChoicePoint { Call.Box: { } box } answers => this.Redo(box, () => this.ResumeAnswers(answers)),
                 TraceFailChoicePoint fail => this.ReportFail(fail),
                 ClauseChoicePoint clauses => this.ResumeClauses(clauses),
                 IteratorChoicePoint iterator => this.ResumeIterator(iterator),
                 AlternativeChoicePoint alternative => this.ResumeAlternative(alternative),
+                NegationChoicePoint negation => this.ResumeNegation(negation),
+                AnswerChoicePoint answers => this.ResumeAnswers(answers),
+                EvaluationChoicePoint evaluation => this.ResumeEvaluation(evaluation),
                 CatchChoicePoint => this.Pop(),
                 CleanupChoicePoint cleanup => this.ResumeCleanup(cleanup),
                 FindallChoicePoint findall => this.ResumeFindall(findall),
@@ -757,6 +804,10 @@ internal sealed class Machine : IDisposable
         if (!this.bindings.Unify(choicePoint.Bag, ListShape.Build(choicePoint.Results)))
         {
             return false;
+        }
+        if (choicePoint.IsUncertain)
+        {
+            this.bindings.MarkUncertain();
         }
         this.goals = choicePoint.Continuation;
         return true;
@@ -859,6 +910,12 @@ internal sealed class Machine : IDisposable
             {
                 case IteratorChoicePoint iterator:
                     iterator.Iterator.Dispose();
+                    break;
+                case AnswerChoicePoint answers:
+                    this.StopReading(answers);
+                    break;
+                case EvaluationChoicePoint evaluation:
+                    this.AbandonEvaluation(evaluation);
                     break;
                 case CleanupChoicePoint cleanup:
                     (cleanups ??= []).Add(cleanup);

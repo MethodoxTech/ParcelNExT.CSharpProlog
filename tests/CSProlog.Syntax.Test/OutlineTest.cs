@@ -111,4 +111,45 @@ public class OutlineTest
         engine.FormatTerm(engine.ReadTerm("john likes 'Mary'")).Is("john likes 'Mary'");
         Assert.Throws<PrologSyntaxException>(() => engine.ReadTerm("john 'Mary'"));
     }
+
+    private const string Family = """
+        :- use_module(library(clpfd)).
+        :- dynamic seen/1.
+        :- multifile extra/2.
+        :- table reach/2.
+        parent(tom, bob).
+        greeting --> [hello].
+        note(X) :- assertz(noted(X)), assertz((kept(X, Y) :- parent(X, Y))).
+        """;
+
+    // Whatever a goal calls that would be an existence_error, and nothing that would not.
+    [TestCase("parent(X, bob)", "")]
+    [TestCase("parnet(X, bob)", "parnet/2")]
+    [TestCase("parent(X)", "parent/1")]
+    [TestCase("reach(X, Y)", "reach/2")]
+    [TestCase("seen(X), extra(X, Y), noted(X), kept(X, Y)", "")]
+    [TestCase("X #> 3, append(X, Y, [1]), atom_length(abc, N), dif(X, Y), listing", "")]
+    [TestCase("\\+ a, ( b -> c ; d ), ( e *-> f ; g ), once(h), forall(i, j), a", "a/0 b/0 c/0 d/0 e/0 f/0 g/0 h/0 i/0 j/0")]
+    [TestCase("findall(X, a(X), L), setof(X, Y ^ b(X, Y), M), aggregate_all(count, c, N), aggregate_all(max(X), X, d(X), O), limit(3, e)", "a/1 b/2 c/0 d/1 e/0")]
+    [TestCase("catch(a, b, c), setup_call_cleanup(d, e, f), lists:g(X), tnot(h)", "a/0 c/0 d/0 e/0 f/0 g/1 h/0")]
+    [TestCase("maplist(parent(tom), L), maplist(a, L), foldl(b(1), L, 0, X), include(c, L, M), call(d(1), 2, 3)", "a/1 b/4 c/1 d/3")]
+    [TestCase("maplist([X]>>a(X), L), maplist([X]>>b(X), L, M), maplist(\\X^c(X), L), maplist([X, Y]>>( parent(X, Y) ; d ), L, M)", "a/1 b/2 \\/2 d/0")]
+    [TestCase("phrase(greeting, L), phrase(farewell(X), L, R), phrase(([a], b), L)", "farewell/3")]
+    [TestCase("X = parnet(tom), call(X), Y", "")]
+    public void AnOutline_KnowsWhatAGoalCalls_ThatIsNowhere(string goal, string expected)
+    {
+        var outline = PrologSyntax.Outline(Family);
+        string.Join(' ', outline.FindUndefined(outline.ReadTerm(goal)).Select(static name => $"{name.Name}/{name.Arity}")).Is(expected);
+    }
+
+    // What such a program defines, only running it can tell.
+    [TestCase("term_expansion(X, [X, a]).")]
+    [TestCase("load(X) :- assertz(X).")]
+    [TestCase(":- initialization(consult(other)).")]
+    [TestCase("load(X, Y) :- X =.. [f|Y], ( Y = [] -> true ; assertz((X :- true)) ).")]
+    public void AnOutline_SaysNothingOfAProgramThatMakesItsPredicates(string program)
+    {
+        var outline = PrologSyntax.Outline(program);
+        outline.FindUndefined(outline.ReadTerm("nowhere(1)")).Count.Is(0);
+    }
 }

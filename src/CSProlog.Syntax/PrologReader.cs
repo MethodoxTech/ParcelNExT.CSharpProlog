@@ -10,10 +10,18 @@ internal sealed record ReadResult(Term Term, IReadOnlyList<(string Name, Var Var
 /// </summary>
 internal sealed class PrologReader(string text, SyntaxState state, List<PrologComment>? comments = null)
 {
+    // In ":- table path/2." and ":- table path/2 as subsumptive.", these words are operators. Anywhere else, "table" is a word like others, such as in on(cup, table).
+    private static readonly OperatorDefinition tableOperator = new(1150, "fx");
+    private static readonly OperatorDefinition asOperator = new(700, "xfx");
+
     private readonly Tokenizer tokenizer = new(text, comments);
     private readonly Dictionary<string, Var> variables = [];
     private readonly List<(string Name, Var Variable)> variableList = [];
     private Token? peeked;
+
+    // Whether the next token is the "table" of such a directive, and whether what it declares is being read.
+    private bool isAtTable;
+    private bool isInTable;
 
     // The line where the last clause that was read begins.
     public int ClauseLine { get; private set; }
@@ -48,6 +56,8 @@ internal sealed class PrologReader(string text, SyntaxState state, List<PrologCo
     {
         this.variables.Clear();
         this.variableList.Clear();
+        this.isAtTable = false;
+        this.isInTable = false;
         return this.Parse(1200).Term;
     }
 
@@ -138,6 +148,8 @@ internal sealed class PrologReader(string text, SyntaxState state, List<PrologCo
     {
         var name = token.Text;
         var next = this.Peek();
+        var isTable = this.isAtTable;
+        this.isAtTable = false;
 
         // A name followed directly by "(" is a compound term.
         if (next.IsPunctuation("(") && !next.LayoutBefore)
@@ -153,10 +165,12 @@ internal sealed class PrologReader(string text, SyntaxState state, List<PrologCo
             return (Negate(next.Number!), 0);
         }
 
-        if (state.Operators.Prefix(name) is { } prefix && CanStartTerm(next) && !this.IsInfixOperatorThatEndsTheOperand(next))
+        if ((state.Operators.Prefix(name) ?? (isTable ? tableOperator : null)) is { } prefix && CanStartTerm(next) && !this.IsInfixOperatorThatEndsTheOperand(next))
         {
             var priority = Math.Min(prefix.Priority, maxPriority);
             var argumentPriority = prefix.Type == "fy" ? priority : priority - 1;
+            this.isAtTable = name == ":-" && next is { Kind: TokenKind.Name, Text: "table" };
+            this.isInTable = isTable;
             var (argument, _) = this.Parse(argumentPriority);
             return (new Compound(name, argument), priority);
         }
@@ -259,7 +273,7 @@ internal sealed class PrologReader(string text, SyntaxState state, List<PrologCo
             {
                 break;
             }
-            if (state.Operators.Infix(name) is { } infix && infix.Priority <= maxPriority && leftPriority <= infix.ArgumentPriorities.Left)
+            if ((state.Operators.Infix(name) ?? (this.isInTable && name == "as" ? asOperator : null)) is { } infix && infix.Priority <= maxPriority && leftPriority <= infix.ArgumentPriorities.Left)
             {
                 this.Next();
                 var (right, _) = this.Parse(infix.ArgumentPriorities.Right);

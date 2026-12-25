@@ -8,7 +8,7 @@ internal static class OutputBuiltins
 {
     // The libraries of SWI-Prolog whose predicates, or the everyday ones of them, every engine here has from the start.
     private static readonly HashSet<string> builtInLibraries =
-        ["aggregate", "apply", "apply_macros", "arithmetic", "assoc", "debug", "error", "gensym", "lists", "option", "ordsets", "pairs", "random", "solution_sequences", "yall"];
+        ["aggregate", "apply", "apply_macros", "arithmetic", "assoc", "debug", "error", "gensym", "lists", "option", "ordsets", "pairs", "random", "solution_sequences", "tabling", "yall"];
 
     // The libraries that an engine has once a program asks for them, since they bring operators that would change how other programs read.
     private static bool LoadLibrary(PrologEngine engine, string name)

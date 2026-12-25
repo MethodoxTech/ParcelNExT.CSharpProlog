@@ -11,6 +11,9 @@ internal sealed class PredicateContext(PrologEngine engine, Bindings bindings, C
 
     public Bindings Bindings => bindings;
 
+    // What the table that is being worked out depends on. A predicate that reads clauses itself adds them.
+    public TableUses? TableUses { get; set; }
+
     // Set by Last, and read by the machine.
     public bool IsLast { get; set; }
 
