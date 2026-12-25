@@ -450,6 +450,10 @@ internal static class EverydayBuiltins
                 case UserPredicate predicate:
                     properties.Add(new Atom(predicate.IsDynamic ? "dynamic" : "static"));
                     properties.Add(new Compound("number_of_clauses", new Integer(predicate.Clauses.Count)));
+                    if (predicate.Table is not null)
+                    {
+                        properties.Add(new Atom("tabled"));
+                    }
                     break;
                 case LibraryPredicate predicate:
                     properties.AddRange([new Atom("static"), new Compound("number_of_clauses", new Integer(predicate.Clauses.Count))]);

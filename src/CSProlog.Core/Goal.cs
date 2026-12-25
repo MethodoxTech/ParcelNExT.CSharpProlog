@@ -39,6 +39,45 @@ internal sealed class SoftCutGoal(AlternativeChoicePoint @else, Goal? next) : Go
 }
 
 /// <summary>
+/// Marks the end of the goal of a negation, which fails when it gets here.
+/// </summary>
+internal sealed class NegationExitGoal(NegationChoicePoint choicePoint, int height, Goal? next) : Goal(next)
+{
+    public NegationChoicePoint ChoicePoint { get; } = choicePoint;
+
+    // The number of choice points below the one of the negation.
+    public int Height { get; } = height;
+}
+
+/// <summary>
+/// Puts an answer of a tabled predicate into its table, then fails to get the next one.
+/// </summary>
+// Its next goals are never run. They are kept so that an exception still finds the catch/3 around the call.
+internal sealed class TableAnswerGoal(Table table, Var[] variables, int uncertainty, Goal? next) : Goal(next)
+{
+    public Table Table { get; } = table;
+
+    // The variables of the call. Their values are the answer.
+    public Var[] Variables { get; } = variables;
+
+    public int Uncertainty { get; } = uncertainty;
+}
+
+/// <summary>
+/// Comes after the predicates that make one value of the one that a table keeps and a new one.
+/// </summary>
+internal sealed class TableMergeGoal(Table table, Term key, TableAnswer answer, Term[] values, Goal? next) : Goal(next)
+{
+    public Table Table { get; } = table;
+
+    public Term Key { get; } = key;
+
+    public TableAnswer Answer { get; } = answer;
+
+    public Term[] Values { get; } = values;
+}
+
+/// <summary>
 /// Marks the end of the goal of a <c>setup_call_cleanup/3</c>. When the goal left no choice, it is done, and its cleanup runs.
 /// </summary>
 internal sealed class CleanupExitGoal(CleanupChoicePoint choicePoint, Goal? next) : Goal(next)

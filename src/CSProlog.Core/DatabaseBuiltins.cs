@@ -124,6 +124,7 @@ internal static class DatabaseBuiltins
         {
             throw PrologErrors.PermissionError("access", "private_procedure", indicator.ToTerm());
         }
+        context.TableUses?.Add(predicate.Clauses);
         foreach (var (clause, isLast) in WithLast(predicate.Clauses.Candidates(head as Compound)))
         {
             var (clauseHead, clauseBody) = clause.Rename(context.Bindings);
@@ -162,11 +163,20 @@ internal static class DatabaseBuiltins
         }
     }
 
-    // Accepts one indicator, a conjunction of them, or a list of them, such as dynamic((p/1, q/2)).
     private static bool Dynamic(PredicateContext context, IReadOnlyList<Term> arguments)
     {
+        foreach (var indicator in Declared(context, arguments[0]))
+        {
+            context.Engine.DeclareDynamic(RequirePredicateIndicator(context, indicator));
+        }
+        return true;
+    }
+
+    // The items of a declaration, which can be one item, a conjunction of them, or a list of them, such as dynamic((p/1, q/2)).
+    internal static IEnumerable<Term> Declared(PredicateContext context, Term declared)
+    {
         var pending = new Stack<Term>();
-        pending.Push(arguments[0]);
+        pending.Push(declared);
         while (pending.TryPop(out var item))
         {
             switch (context.Resolve(item))
@@ -181,15 +191,14 @@ internal static class DatabaseBuiltins
                     break;
                 case Atom { Name: Atom.EmptyListName }:
                     break;
-                case var indicator:
-                    context.Engine.DeclareDynamic(RequirePredicateIndicator(context, indicator));
+                case var one:
+                    yield return one;
                     break;
             }
         }
-        return true;
     }
 
-    private static PredicateIndicator RequirePredicateIndicator(PredicateContext context, Term term)
+    internal static PredicateIndicator RequirePredicateIndicator(PredicateContext context, Term term)
     {
         var resolved = context.Resolve(term);
         if (resolved is Var)

@@ -84,6 +84,7 @@ internal static class FlagBuiltins
         }
         var resolved = context.ResolveDeep(value);
         context.Engine.Touch();
+        context.Engine.Tables.Clear();
         return entry.SetValue(resolved) ? true : throw PrologErrors.DomainError("flag_value", new Compound("+", atom, resolved));
     }
 }

@@ -63,6 +63,10 @@ internal static class SyntaxBuiltins
         {
             if (entry is UserPredicate { Clauses.IsEmpty: false } predicate && selected(indicator))
             {
+                if (predicate.Table is { } table)
+                {
+                    OutputBuiltins.Print(context, ":- table " + ClauseText(state, TableBuiltins.ToTerm(indicator, table), new Atom("true")));
+                }
                 foreach (var clause in predicate.Clauses.ToArray())
                 {
                     OutputBuiltins.Print(context, ClauseText(state, clause.Head, clause.Body, clause.Commit));

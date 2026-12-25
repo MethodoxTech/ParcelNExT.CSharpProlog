@@ -146,6 +146,34 @@ A call with a value in one of its first four arguments finds its clauses with an
 
 `Head => Body` and `Head, Guard => Body` are rules as in SWI-Prolog. The head must match without giving a value to a variable of the call, no other clause is tried after that, and a call that no rule matches is an error.
 
+## Tabled predicates
+
+`:- table path/2.` has the engine keep the answers of each different call of `path/2`. A call that comes back to itself reads the answers that there are so far instead of running the rules again, so rules can go round in circles, and what was worked out once is not worked out again:
+
+```prolog
+:- table path/2.
+
+path(X, Y) :- edge(X, Y).
+path(X, Y) :- path(X, Z), edge(Z, Y).
+```
+
+This ends whether or not the edges have loops, gives each answer once, and works with the recursive call in any place, first as well as last.
+
+| Predicates | Notes |
+| --- | --- |
+| `table/1` | Takes `Name/Arity`, `Name//Arity` for a grammar rule, and several of them with commas or in a list. |
+| `table/1` with modes | `:- table cost(_, _, min).` keeps one answer for each value of the arguments with `_`, the one with the least third argument. The other modes are `max`, `first`, `lattice(P/3)`, where `P(Kept, New, Result)` makes one value of two, and `po(P/2)`, where `P(Kept, New)` says that the new one is better. The least of terms such as `Cost-Route` is the one with the least cost, which brings its route along. |
+| `tnot/1` | The same as `\+/1`. |
+| `undefined/0` | Neither true nor false. |
+| `call_delays/2` | Calls a goal and says whether the answer is `true` or `undefined`. |
+| `abolish_all_tables/0` | Forgets all answers. |
+
+The answers are worked out anew when a clause that they came from has been added or removed since, so there is nothing to forget by hand. What a rule reads from somewhere else, such as a global variable or a file, is not noticed. All answers are worked out before the first one is given, in runs that can go over a rule more than once, so a tabled rule should not write or count anything, and one with no end of answers never gives any.
+
+Rules can go round through a negation, too. In `win(X) :- move(X, Y), \+ win(Y).`, a position from which both players can go on forever is neither won nor lost. Such an answer is `undefined`, and says so in `Solution.Residue` (the well-founded semantics). A condition such as `( win(X) -> ... ; ... )` takes it as an answer.
+
+A rule can also decide something by the lack of an answer in other ways: in a condition, with `findall/3`, or with a cut. When it asks for answers that depend on its own like this, they are given only if they still follow once all of them are known. If not, it is a `permission_error(complete, table, Name/Arity)`.
+
 ## Atoms and characters
 
 `atom_length/2`, `atom_concat/3`, `sub_atom/5`, `atom_chars/2`, `atom_codes/2`, `char_code/2`, `number_chars/2`, `number_codes/2`.

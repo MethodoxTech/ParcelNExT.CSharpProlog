@@ -85,6 +85,11 @@ public static class PrologSyntax
                         {
                             initializations.Add(expansion.ExpandGoal(initialization.ArgumentSpan[0]));
                         }
+                        else if (directive.ArgumentSpan[0] is Compound { Name: "table", ArgumentSpan.Length: 1 } declaration)
+                        {
+                            // The program can have a table/1 of its own, such as table(oak).
+                            yield return declaration.Rename(TableBuiltins.DeclarePredicateName);
+                        }
                         else
                         {
                             yield return expansion.ExpandGoal(directive.ArgumentSpan[0]);

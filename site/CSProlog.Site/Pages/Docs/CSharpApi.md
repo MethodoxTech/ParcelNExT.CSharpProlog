@@ -53,7 +53,7 @@ engine.AddClause(new Compound(":-", new Compound("mortal", x), new Compound("hum
 
 ## Running queries
 
-`Solve` runs a query and returns `IEnumerable<Solution>`. A solution reads the value of a variable by the `Var` object. `Residue` holds the goals that a solution still depends on, such as `dif(X, a)`, and is empty for most solutions.
+`Solve` runs a query and returns `IEnumerable<Solution>`. A solution reads the value of a variable by the `Var` object. `Residue` holds the goals that a solution still depends on, such as `dif(X, a)`, or `undefined` for one that is neither true nor false, and is empty for most solutions.
 
 ```csharp
 var who = new Var("Who");

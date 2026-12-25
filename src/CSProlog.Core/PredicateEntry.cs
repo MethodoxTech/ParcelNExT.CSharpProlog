@@ -38,6 +38,9 @@ internal sealed class UserPredicate : PredicateEntry
     // Only predicate_property/2 asks. The engine lets every predicate of the user's change.
     public bool IsDynamic { get; set; }
 
+    // Set by table/1.
+    public TableDeclaration? Table { get; set; }
+
     // A running call keeps the set of clauses it started with (the logical update view).
     public ClauseList Clauses { get; } = new();
 }

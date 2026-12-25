@@ -43,6 +43,9 @@ public sealed class PrologEngine
     // For whatever changes something that Revision tells of.
     internal void Touch() => this.Revision++;
 
+    // The answers that tabled predicates have worked out.
+    internal TableSpace Tables { get; } = new();
+
     // The global variables that nb_setval/2 set.
     internal Dictionary<string, (Term Value, bool IsGround)> Globals { get; } = [];
 
@@ -108,6 +111,7 @@ public sealed class PrologEngine
         {
             entry = new UserPredicate { IsDynamic = isDynamic };
             this.predicates[indicator] = entry;
+            this.Tables.Clear();
         }
         if (entry is not UserPredicate predicate)
         {
@@ -115,6 +119,7 @@ public sealed class PrologEngine
         }
         var newClause = new Clause(head, body, commit);
         predicate.Clauses.Add(newClause, atEnd);
+        this.Tables.Edit(predicate.Clauses);
         this.Touch();
     }
 
@@ -161,6 +166,7 @@ public sealed class PrologEngine
     internal bool RemovePredicate(PredicateIndicator indicator)
     {
         this.Touch();
+        this.Tables.Clear();
         return this.predicates.Remove(indicator);
     }
 
@@ -169,6 +175,7 @@ public sealed class PrologEngine
     {
         if (predicate.Clauses.Remove(clause))
         {
+            this.Tables.Edit(predicate.Clauses);
             this.Touch();
         }
     }
@@ -201,6 +208,7 @@ public sealed class PrologEngine
         if (!this.predicates.TryGetValue(indicator, out var entry) || entry.IsLibrary)
         {
             this.predicates[indicator] = new UserPredicate { IsDynamic = true };
+            this.Tables.Clear();
         }
         else if (entry is not UserPredicate predicate)
         {
@@ -209,6 +217,24 @@ public sealed class PrologEngine
         else
         {
             predicate.IsDynamic = true;
+        }
+    }
+
+    internal void DeclareTabled(PredicateIndicator indicator, TableDeclaration declaration)
+    {
+        this.Touch();
+        this.Tables.Clear();
+        if (!this.predicates.TryGetValue(indicator, out var entry) || entry.IsLibrary)
+        {
+            this.predicates[indicator] = new UserPredicate { Table = declaration };
+        }
+        else if (entry is not UserPredicate predicate)
+        {
+            throw PrologErrors.PermissionError("modify", "static_procedure", indicator.ToTerm());
+        }
+        else
+        {
+            predicate.Table = declaration;
         }
     }
 

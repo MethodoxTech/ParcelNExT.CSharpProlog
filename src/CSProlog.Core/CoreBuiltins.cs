@@ -48,6 +48,7 @@ internal static class CoreBuiltins
         TextBuiltins.Register(engine);
         EverydayBuiltins.Register(engine);
         AttributeBuiltins.Register(engine);
+        TableBuiltins.Register(engine);
     }
 
     private static bool Throw(PredicateContext context, IReadOnlyList<Term> arguments)

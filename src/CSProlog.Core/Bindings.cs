@@ -13,7 +13,9 @@ internal sealed class Bindings(PrologEngine engine)
 {
     private const long NoChoicePoint = long.MinValue;
 
-    // The items are a Var that was bound, an AttributeChange, or a GlobalSet.
+    private static readonly object uncertaintyMark = new();
+
+    // The items are a Var that was bound, an AttributeChange, a GlobalSet, or the uncertaintyMark.
     private readonly List<object> trail = [];
     private readonly Stack<(Compound Left, Compound Right)> pending = [];
     private readonly Stack<Term> occursPending = [];
@@ -29,6 +31,16 @@ internal sealed class Bindings(PrologEngine engine)
 
     // The serial number of the newest variable.
     public long LastSerial => this.lastSerial;
+
+    // How often what has been derived so far rests on something that is neither true nor false, such as p with p :- tnot(p).
+    public int Uncertainty { get; private set; }
+
+    // Undone on backtracking.
+    public void MarkUncertain()
+    {
+        this.Uncertainty++;
+        this.trail.Add(uncertaintyMark);
+    }
 
     // Whether this query has used attributes, so that copying a term has to look for them.
     public bool HasAttributes { get; private set; }
@@ -140,6 +152,9 @@ internal sealed class Bindings(PrologEngine engine)
                     break;
                 case GlobalSet set:
                     this.RestoreGlobal(set.Name, set.Previous);
+                    break;
+                case var other when ReferenceEquals(other, uncertaintyMark):
+                    this.Uncertainty--;
                     break;
             }
         }

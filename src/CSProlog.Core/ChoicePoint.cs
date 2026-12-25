@@ -110,6 +110,54 @@ internal sealed class AlternativeChoicePoint(int mark, Goal? continuation) : Cho
 }
 
 /// <summary>
+/// A running negation. Backtracking reaches it when its goal has no answer, and then the negation succeeds.
+/// </summary>
+internal sealed class NegationChoicePoint(int mark, Goal? continuation, int uncertainty) : ChoicePoint(mark, continuation)
+{
+    public int Uncertainty { get; } = uncertainty;
+
+    // The goal has an answer that is neither true nor false, and then so is the negation.
+    public bool IsUncertain { get; set; }
+}
+
+/// <summary>
+/// The answers of a table that a call has not read yet.
+/// </summary>
+internal sealed class AnswerChoicePoint(int mark, Goal? continuation, Table table, IReadOnlyList<TableAnswer> answers, TableCall call, Table? reader)
+    : ChoicePoint(mark, continuation)
+{
+    public Table Table { get; } = table;
+
+    public IReadOnlyList<TableAnswer> Answers { get; } = answers;
+
+    public TableCall Call { get; } = call;
+
+    // The table whose clauses read, while more answers can still come. Null when these are all.
+    public Table? Reader { get; } = reader;
+
+    public int Position { get; set; }
+
+    // How many answers before the position had been replaced when their turn came.
+    public int Skipped { get; set; }
+}
+
+/// <summary>
+/// A running evaluation of a tabled call. Backtracking reaches it when the clauses have no more answers.
+/// </summary>
+internal sealed class EvaluationChoicePoint(int mark, Goal? continuation, Table table, TableCall call, Table? parent) : ChoicePoint(mark, continuation)
+{
+    public Table Table { get; } = table;
+
+    public TableCall Call { get; } = call;
+
+    // The table whose clauses made the call.
+    public Table? Parent { get; } = parent;
+
+    // The table whose clauses run now: this one, or one that began after it and is outdated.
+    public Table? Running { get; set; }
+}
+
+/// <summary>
 /// A running <c>setup_call_cleanup/3</c>. Whatever takes it away runs its cleanup: the goal has no more answers, a cut, an exception, or the end of the query.
 /// </summary>
 internal sealed class CleanupChoicePoint(int mark, Goal? continuation, Term cleanup, int depth) : ChoicePoint(mark, continuation)
@@ -136,14 +184,19 @@ internal sealed class CatchChoicePoint(int mark, Goal? continuation, Term catche
 /// <summary>
 /// A running <c>findall/3</c>. When backtracking reaches it, all solutions are found, and the results are unified with the bag.
 /// </summary>
-internal sealed class FindallChoicePoint(int mark, Goal? continuation, Term template, Term bag)
+internal sealed class FindallChoicePoint(int mark, Goal? continuation, Term template, Term bag, int uncertainty)
     : ChoicePoint(mark, continuation)
 {
+    public int Uncertainty { get; } = uncertainty;
+
     public Term Template { get; } = template;
 
     public Term Bag { get; } = bag;
 
     public List<Term> Results { get; } = [];
+
+    // One of the solutions is neither true nor false, and then so is the list.
+    public bool IsUncertain { get; set; }
 }
 
 /// <summary>

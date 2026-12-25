@@ -153,9 +153,11 @@ internal sealed class Expansion(PrologEngine engine)
     public static int[] GoalArguments(PredicateIndicator indicator) => (indicator.Name, indicator.Arity) switch
     {
         ("," or ";" or "->" or "*->" or "forall", 2) => [0, 1],
-        ("\\+" or "not" or "once" or "ignore" or "call", 1) => [0],
-        ("findall" or "bagof" or "setof" or "aggregate_all", 3) => [1],
-        ("^" or "freeze" or "when", 2) => [1],
+        ("\\+" or "not" or "once" or "ignore" or "call" or "distinct" or "tnot", 1) => [0],
+        ("findall" or "bagof" or "setof" or "aggregate_all" or "aggregate", 3) or ("findall", 4) => [1],
+        ("aggregate_all" or "aggregate", 4) => [2],
+        ("^" or "freeze" or "when" or "limit" or "offset" or "order_by" or "distinct", 2) => [1],
+        ("call_nth" or "call_delays", 2) => [0],
         ("catch", 3) => [0, 2],
         ("setup_call_cleanup", 3) => [0, 1, 2],
         ("call_cleanup", 2) => [0, 1],
